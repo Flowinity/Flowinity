@@ -72,7 +72,7 @@
                   <v-list-item v-bind="props">
                     <template #prepend>
                       <user-avatar
-                        :user="item?.user"
+                        :user="item.raw.user"
                         size="24"
                         style="margin-right: 10px"
                       />
