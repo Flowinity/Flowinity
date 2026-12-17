@@ -12,7 +12,7 @@
     <v-row class="mx-1 my-3">
       <v-col v-for="theme in themes" :key="theme.key" cols="12" md="4">
         <v-card
-          :color="themeStore.themes.value[theme.key].colors.background"
+          :color="String(themeStore.themes.value[theme.key].colors.background)"
           class="hover border-2 d-flex align-center justify-space-between"
           elevation="0"
           @click="setTheme(theme.key)"

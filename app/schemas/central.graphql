@@ -2283,6 +2283,7 @@ input WorkspaceUserInput {
 }
 
 type Subscription {
+    onUpdateUser: [PartialUserFriend!]!
     onUserStatus: StatusEvent!
     onCollectionUserAdded(input: FilterCollectionInput): CollectionUser!
     onCollectionUpdated(input: FilterCollectionInput): Collection!

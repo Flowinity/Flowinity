@@ -246,7 +246,7 @@ export class UserResolver extends createBaseResolver("User", User) {
         }
       }
     )
-    this.userUtilsService.emitToTrackedUsers(
+    await this.userUtilsService.emitToTrackedUsers(
       ctx.user!!.id,
       "changeUsername",
       {
@@ -551,6 +551,25 @@ export class UserResolver extends createBaseResolver("User", User) {
     regenerate = false
   ): Promise<number[]> {
     return await this.userUtilsService.trackedUserIds(ctx.user?.id, false)
+  }
+
+  @Authorization({
+    scopes: ["user.view"]
+  })
+  @Subscription(() => [PartialUserFriend], {
+    topics: ({ context }) => {
+      if (!context.user) return []
+      const id = context.user.id
+      return [
+        `UPDATE_USER:${id}`,
+        `CHANGE_AVATAR:${id}`,
+        `CHANGE_USERNAME:${id}`
+      ]
+    },
+    description: "Triggers on membership, avatar, username or nickname changes."
+  })
+  onUpdateUser(@Ctx() ctx: Context) {
+    return this.userUtilsService.trackedUsers(ctx.user!!.id)
   }
 
   @Authorization({

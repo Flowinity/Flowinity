@@ -59,7 +59,9 @@ export const useUserStore = defineStore("user", {
   }),
   getters: {
     contrast() {
-      return functions.contrast(vuetify.theme.current.value.colors.primary);
+      return functions.contrast(
+        String(vuetify.theme.current.value.colors.primary)
+      );
     },
     theme() {
       return vuetify.theme.current.value;
@@ -156,7 +158,7 @@ export const useUserStore = defineStore("user", {
       this.dialogs.block.userId = undefined;
       this.dialogs.block.silent = false;
     },
-    getStatus(user: Partial<User>) {
+    getStatus(user: Pick<User, "id">) {
       if (user.id === this.user?.id) return this.user?.status;
       const tracked = this.tracked.find((tracked) => tracked.id === user.id);
       if (tracked) return tracked.status;

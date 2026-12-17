@@ -4,6 +4,7 @@
     :title="item.title"
     :secondary-text="item.description"
     :image="item.image"
+    :height="height"
     :to="`/news/${item.id}`"
   >
     <template #subtitle>
@@ -27,6 +28,9 @@ import { useAnnouncementsStore } from "@/store/announcements.store";
 import { computed } from "vue";
 import { RiNewsLine } from "@remixicon/vue";
 
+const props = defineProps<{
+  height?: string;
+}>();
 const announcementsStore = useAnnouncementsStore();
 const item = computed(() => announcementsStore.mainPageAnnouncement);
 </script>

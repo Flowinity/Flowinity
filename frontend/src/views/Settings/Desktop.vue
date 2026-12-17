@@ -64,18 +64,26 @@
       {{ $t("settings.desktop.restartRequired") }}
     </tpu-btn>
   </div>
-  <v-card-title class="mt-4">
-    {{ $t("settings.desktop.flowshot.title") }}
-  </v-card-title>
-  <tpu-btn
-    class="mx-4"
-    @click="flowshotLaunch"
-    :disabled="!flowshotVersion || flowshotVersion === 'Not installed'"
-  >
-    {{ $t("settings.desktop.flowshot.launchConfig") }}
-  </tpu-btn>
+  <template v-if="flowshotVersion">
+    <v-card-title class="mt-4">
+      {{ $t("settings.desktop.flowshot.title") }}
+    </v-card-title>
+    <tpu-btn
+      class="mx-4"
+      @click="flowshotLaunch"
+      :disabled="!flowshotVersion || flowshotVersion === 'Not installed'"
+    >
+      {{ $t("settings.desktop.flowshot.launchConfig") }}
+    </tpu-btn>
 
-  {{ flowshotVersion || "Not installed" }}
+    {{ flowshotVersion || "Not installed" }}
+  </template>
+  <v-card-title class="mt-4">
+    {{ $t("settings.desktop.flowshot2.title") }}
+  </v-card-title>
+  <tpu-btn class="mx-4" @click="flowshot2Launch">
+    {{ $t("settings.desktop.flowshot2.launchConfig") }}
+  </tpu-btn>
 </template>
 
 <script lang="ts" setup>
@@ -99,6 +107,10 @@ const flowshotVersion = ref("");
 
 function flowshotLaunch() {
   window.electron.ipcRenderer.send(IpcChannels.FLOWSHOT_CONFIGURATOR);
+}
+
+function flowshot2Launch() {
+  window.electron.ipcRenderer.send(IpcChannels.FLOWSHOT2_CONFIGURATOR);
 }
 
 onMounted(() => {

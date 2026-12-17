@@ -1,14 +1,14 @@
 <template>
-  <keep-alive :max="<number>$experiments.experiments.CHAT_CACHING || 0">
-    <component
-      v-if="$route.params.chatId"
-      :is="ChatV2"
-      :key="parseInt(<string>$route.params.chatId)"
-      :chat-id="parseInt(<string>$route.params.chatId)"
-    />
+  <keep-alive :max="Number($experiments.experiments.CHAT_CACHING) || 0">
+    <component v-if="chatId" :is="ChatV2" :key="chatId" :chat-id="chatId" />
   </keep-alive>
   <teleport
-    v-if="$experiments.experiments.PROGRESSIVE_UI && $chat.isReady && $ui.ready"
+    v-if="
+      $experiments.experiments.PROGRESSIVE_UI &&
+      chatId &&
+      $chat.isReady === chatId &&
+      $ui.ready
+    "
     to="#appbar-options"
   >
     <accessible-transition mode="out-in" name="slide-up" appear>
@@ -45,6 +45,9 @@
 </template>
 
 <script lang="ts" setup>
+import { computed, watch } from "vue";
+import { useRoute } from "vue-router";
+import { useChatStore } from "@/store/chat.store";
 import ChatV2 from "@/views/Communications/ChatV2.vue";
 import Pins from "@/components/Communications/Menus/Pins.vue";
 import AccessibleTransition from "@/components/Core/AccessibleTransition.vue";
@@ -54,6 +57,21 @@ import {
   RiUserFill,
   RiUserLine
 } from "@remixicon/vue";
+
+const route = useRoute();
+const chat = useChatStore();
+const chatId = computed(() => Number(route.params.chatId) || 0);
+
+// The router can finish resolving a deep link before the application mounts.
+watch(
+  chatId,
+  (id, _, onCleanup) => {
+    if (!id) return;
+    onCleanup(() => chat.closeChat(id));
+    void chat.setChat(id);
+  },
+  { immediate: true }
+);
 </script>
 
 <style scoped></style>

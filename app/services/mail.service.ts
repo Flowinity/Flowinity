@@ -69,38 +69,19 @@ export class MailService {
 
   async getMessages(userId: number, mailbox: string, gql?: boolean) {
     const client = await this.connect(userId, gql)
-    await client.mailboxOpen(mailbox)
-    let messages = []
-    // @ts-ignore
-    let message = await client.fetchOne(client.mailbox.exists, {
-      source: true
-    })
-    if (message.seq < 50) {
-      for await (let msg of client.fetch(
-        {},
-        {
-          envelope: true
-        }
-      )) {
-        messages.push(msg)
+    try {
+      const { exists } = await client.mailboxOpen(mailbox)
+      if (!exists) return []
+
+      const messages = []
+      const range = `${Math.max(1, exists - 49)}:${exists}`
+      for await (const msg of client.fetch(range, { envelope: true })) {
+        messages.push({ ...msg.envelope, uid: msg.uid, seq: msg.seq })
       }
-    } else {
-      for await (let msg of client.fetch(`${message.seq}:${message.seq - 50}`, {
-        envelope: true
-      })) {
-        messages.push(msg)
-      }
+      return messages.reverse()
+    } finally {
+      await client.logout()
     }
-    client.logout()
-    return messages
-      .map((msg) => {
-        return {
-          ...msg.envelope,
-          uid: msg.uid,
-          seq: msg.seq
-        }
-      })
-      .reverse()
   }
 
   async getMessage(

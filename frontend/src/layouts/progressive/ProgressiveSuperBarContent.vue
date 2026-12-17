@@ -4,18 +4,18 @@
       class="flex flex-col flex-grow overflow-y-auto items-center superbar-content"
     >
       <div class="flex flex-col gap-y-4">
-        <div
+        <button
+          type="button"
+          aria-label="Flowinity"
+          @click="goHome"
           class="flex cursor-pointer select-none pt-0 border-b-2 flowinity-border relative justify-center"
           style="min-height: 64px; max-height: 64px"
         >
-          <component
-            :is="FlowinityLogoAnimated"
+          <FlowinityLogoAnimated
+            ref="logo"
             :animate="
               !$experiments.experiments.DISABLE_ANIMATIONS &&
-              ($app.componentLoading ||
-                $app.loading ||
-                !$app.connected ||
-                clicked)
+              ($app.componentLoading || $app.loading || !$app.connected)
             "
             :skipInit="!!$experiments.experiments.DISABLE_ANIMATIONS"
             alt="Flowinity Logo"
@@ -28,12 +28,7 @@
                 ? '#F44336'
                 : 'transparent'
             "
-            :key="$experiments.experiments.PRIDE as number"
-            @click="
-              $router.push('/');
-              uiStore.navigationMode = RailMode.HOME;
-              clicked = true;
-            "
+            :key="`${$experiments.experiments.PRIDE}-${$experiments.experiments.NEW_BRANDING}-${$experiments.experiments.DISABLE_ANIMATIONS}`"
           />
           <v-tooltip activator="parent" location="right">
             <template v-if="!$app.connected">Reconnecting...</template>
@@ -42,10 +37,11 @@
             </template>
             <template v-else>Flowinity</template>
           </v-tooltip>
-        </div>
+        </button>
 
         <super-bar-item
           class="mt-n1"
+          :aria-label="$t('generic.search')"
           :highlighted="true"
           @click="$app.dialogs.quickSwitcher = true"
         >
@@ -54,7 +50,10 @@
           </v-tooltip>
           <RiSearchLine />
         </super-bar-item>
-        <super-bar-item :highlighted="true">
+        <super-bar-item
+          :highlighted="true"
+          :aria-label="$t('core.sidebar.notifications')"
+        >
           <template #badge>
             <div
               v-if="userStore.unreadNotifications"
@@ -120,14 +119,7 @@
       <div class="border-b-2 mt-3 w-full flowinity-border" />
       <div class="flex flex-col gap-y-2 my-3">
         <super-bar-item-template
-          v-for="item in uiStore.navigation.railOptions.filter(
-            (opt) =>
-              !opt.misc &&
-              !opt.fake &&
-              (opt.experimentsRequired
-                ? $experiments.experiments[opt.experimentsRequired]
-                : true)
-          )"
+          v-for="item in visibleRails"
           :id="`superbar-${item.id}`"
           :key="item.id"
           :item="item"
@@ -139,6 +131,7 @@
           <super-bar-item
             v-for="item in chatStore.chats.slice(0, 3)"
             :key="item.id"
+            :aria-label="chatStore.chatName(item)"
             @click="$router.push(`/communications/${item.association.id}`)"
             :badge="item.unread"
           >
@@ -303,12 +296,12 @@
 
 <script setup lang="ts">
 import { Platform, useAppStore } from "@/store/app.store";
-import { useProgressiveUIStore, RailMode } from "@/store/progressive.store";
+import { useProgressiveUIStore, RailMode, type NavigationOption } from "@/store/progressive.store";
 import { useUserStore } from "@/store/user.store";
 import { useChatStore } from "@/store/chat.store";
-import { useRoute } from "vue-router";
+import { useRouter } from "vue-router";
 import { useExperimentsStore } from "@/store/experiments.store";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import SuperBarItem from "@/layouts/progressive/SuperBarItem.vue";
 import {
   RiFeedbackLine,
@@ -322,42 +315,38 @@ import {
   RiDownloadCloud2Fill
 } from "@remixicon/vue";
 import UserAvatar from "@/components/Users/UserAvatar.vue";
-import FlowinityLogo from "@/components/Brand/FlowinityLogo.vue";
 import StatusSwitcherList from "@/components/Communications/StatusSwitcherList.vue";
 import FlowinityLogoAnimated from "@/components/Brand/FlowinityLogoAnimated.vue";
 import Notifications from "@/components/Core/Notifications.vue";
 import SuperBarItemTemplate from "@/layouts/progressive/SuperBarItemTemplate.vue";
 import { IpcChannels } from "@/electron-types/ipc";
 import functions from "../../plugins/functions";
-import { RegisterSteps } from "@/views/Auth/registerSteps";
 
 const appStore = useAppStore();
 const uiStore = useProgressiveUIStore();
-const props = defineProps({
+defineProps({
   drawer: Boolean
 });
 const userStore = useUserStore();
 const chatStore = useChatStore();
 const experimentsStore = useExperimentsStore();
-const route = useRoute();
-
-// Animating the logo when clicked
-const clicked = ref(false);
-const clickedTimeout = ref<undefined | ReturnType<typeof setTimeout>>(
-  undefined
+const visibleRails = computed(() =>
+  uiStore.navigation.railOptions.filter(
+    (opt: NavigationOption) =>
+      !opt.misc &&
+      !opt.fake &&
+      (!opt.experimentsRequired ||
+        opt.experimentsRequired.every((key) => experimentsStore.experiments[key]))
+  )
 );
+const router = useRouter();
+const logo = ref<InstanceType<typeof FlowinityLogoAnimated>>();
 
-watch(
-  () => clicked.value,
-  (value) => {
-    if (value) {
-      if (clickedTimeout.value) clearTimeout(clickedTimeout.value);
-      clickedTimeout.value = setTimeout(() => {
-        clicked.value = false;
-      }, 100);
-    }
-  }
-);
+function goHome() {
+  logo.value?.animateOnce();
+  uiStore.navigationMode = RailMode.HOME;
+  router.push("/");
+}
 
 const updateDesktopApp = () => {
   if (appStore.platform === Platform.WEB) return;
@@ -365,9 +354,9 @@ const updateDesktopApp = () => {
 };
 
 const calculateQuota = computed(() => {
-  if (!userStore.user) return 0;
+  if (!userStore.user?.plan?.quotaMax) return 0;
   return Math.round(
-    (userStore.user?.quota / userStore.user?.plan?.quotaMax) * 100
+    (userStore.user.quota / userStore.user.plan.quotaMax) * 100
   );
 });
 
@@ -386,31 +375,4 @@ const calculateJitsi = computed(() => {
     Math.round((userStore.user?.subscription?.metadata?.hours / 8) * 100) || 0
   );
 });
-
-// TUTORIAL
-const tutorial = computed(() => {
-  return experimentsStore.experiments.REGISTER_INTRO === RegisterSteps.HANDOFF;
-});
-
-function animate() {
-  // for (const item of document.querySelectorAll(".super-bar-item")) {
-  //   // add class
-  //   item.classList.add("tutorial-tip-glow-superbar");
-  // }
-}
-
-onMounted(() => {
-  if (tutorial.value) {
-    animate();
-  }
-});
-
-watch(
-  () => tutorial.value,
-  (value) => {
-    if (value) {
-      animate();
-    }
-  }
-);
 </script>

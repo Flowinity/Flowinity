@@ -6,7 +6,7 @@
     "allowSyntheticDefaultImports": true,
     "composite": false,
     "module": "esnext",
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "strict": false,
     "jsx": "preserve",
     "sourceMap": false,

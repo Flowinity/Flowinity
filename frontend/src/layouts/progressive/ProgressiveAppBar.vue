@@ -1,15 +1,5 @@
 <template>
   <v-app-bar
-    v-memo="[
-      uiStore.currentNavItem?.item?.name,
-      uiStore.currentNavItem?.rail[0]?.id,
-      expanded,
-      image,
-      $vuetify.display.mobile,
-      uiStore.appBarType,
-      uiStore.scrollPosition,
-      appBarHeight
-    ]"
     id="navbar"
     :class="classString"
     :extension-height="$app.activeNags.offset"
@@ -365,28 +355,25 @@ const classString = computed(() => {
 
 const showLoading = ref(false);
 
-function showLoadingSpinner() {
-  showLoading.value = true;
-}
-
-let loadingSpinnerTimeout = undefined;
-
 watch(
-  () => appStore.componentLoading,
-  () => {
-    if (!experimentsStore.experiments.DISABLE_ANIMATIONS) return;
-    loadingSpinnerTimeout && clearTimeout(loadingSpinnerTimeout);
-    if (appStore.componentLoading) {
-      loadingSpinnerTimeout = setTimeout(showLoadingSpinner, 50);
-    } else {
+  () =>
+    appStore.componentLoading &&
+    !!experimentsStore.experiments.DISABLE_ANIMATIONS,
+  (loading, _, onCleanup) => {
+    if (!loading) {
       showLoading.value = false;
+      return;
     }
-  }
+    const timer = setTimeout(() => {
+      showLoading.value = true;
+    }, 50);
+    onCleanup(() => clearTimeout(timer));
+  },
+  { immediate: true }
 );
 
 onBeforeUnmount(() => {
   uiStore.appBarReady = false;
-  loadingSpinnerTimeout && clearTimeout(loadingSpinnerTimeout);
 });
 
 onMounted(async () => {

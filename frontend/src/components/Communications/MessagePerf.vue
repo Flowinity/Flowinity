@@ -257,11 +257,10 @@
             "
           >
             <template
-              v-for="(readReceipt, index) in message.readReceipts"
+              v-for="readReceipt in message.readReceipts.slice(0, $chat.renderableReadReceipts)"
               :key="readReceipt.id"
             >
               <ReadReceipt
-                v-if="index < $chat.renderableReadReceipts"
                 :message="message"
                 :read-receipt="readReceipt"
                 :class="{ 'ml-1': message.readReceipts.length <= 3 }"
@@ -431,7 +430,7 @@ export default defineComponent({
   methods: {
     blocked(userId?: number) {
       return this.$user.blocked.find(
-        (block) => block.blockedUserId === userId ?? this.message.userId
+        (block) => block.blockedUserId === (userId ?? this.message.userId)
       );
     },
     context(e: any) {

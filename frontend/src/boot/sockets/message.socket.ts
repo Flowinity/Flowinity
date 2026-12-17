@@ -13,7 +13,7 @@ import {
 } from "@/graphql/chats/subscriptions/typing.graphql";
 import { EditMessageSubscription } from "@/graphql/chats/subscriptions/editMessage.graphql";
 import { DeleteMessageSubscription } from "@/graphql/chats/subscriptions/deleteMessage.graphql";
-import { Chat, Typing } from "@/models/chat";
+import { Typing } from "@/models/chat";
 import { Platform, useAppStore } from "@/store/app.store";
 import { IpcChannels } from "@/electron-types/ipc";
 import functions from "@/plugins/functions";
@@ -124,7 +124,7 @@ export default function setup() {
   typing.onResult(({ data: { onTyping } }) => {
     const index = chatStore.chats.findIndex((c) => c.id === onTyping.chatId);
     if (index === -1) return;
-    const chat: Chat = chatStore.chats[index];
+    const chat = chatStore.chats[index];
     if (!chat) return;
     if (!chat.typers) chat.typers = [] as Typing[];
     const find = chat.typers.find(
@@ -145,7 +145,7 @@ export default function setup() {
       expires: onTyping.expires,
       user: onTyping.user,
       timeout: setTimeout(() => {
-        const chat: Chat = chatStore.chats.find(
+        const chat = chatStore.chats.find(
           (c) => c.id === onTyping.chatId
         );
         if (!chat || !chat.typers) return;
@@ -164,7 +164,7 @@ export default function setup() {
       (c) => c.id === onCancelTyping.chatId
     );
     if (index === -1) return;
-    const chat: Chat = chatStore.chats[index];
+    const chat = chatStore.chats[index];
     if (!chat.typers) chat.typers = [] as Typing[];
     const find = chat.typers.find((t) => t.userId === onCancelTyping.user.id);
     if (find) {

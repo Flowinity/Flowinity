@@ -27,10 +27,11 @@
 </template>
 
 <script setup lang="ts">
-import { IconValue } from "vuetify/lib/composables/icons";
-import { VBtn } from "vuetify/components";
+import { VBtn, type VIcon } from "vuetify/components";
 import { useExperimentsStore } from "@/store/experiments.store";
 import { useShimmer } from "@/plugins/composables/useShimmer";
+
+type IconValue = InstanceType<typeof VIcon>["$props"]["icon"];
 
 const props = defineProps({
   block: { type: Boolean, default: undefined },

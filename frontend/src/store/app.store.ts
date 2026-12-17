@@ -161,7 +161,7 @@ export const useAppStore = defineStore("app", {
           !experimentsStore.experiments.PROGRESSIVE_UI &&
           // Register intro can use the old UI
           (!experimentsStore.experiments.REGISTER_INTRO ||
-            experimentsStore.experiments.REGISTER_INTRO >= 12) &&
+            Number(experimentsStore.experiments.REGISTER_INTRO) >= 12) &&
           userStore.user
       };
 
@@ -602,8 +602,10 @@ export const useAppStore = defineStore("app", {
 
       if (failedExp) {
         try {
-          const globalExperiments = window.GLOBAL_FLOWINITY_EXPERIMENTS;
-          if (window.GLOBAL_FLOWINITY_EXPERIMENTS) {
+          const globalExperiments =
+            window.GLOBAL_FLOWINITY_EXPERIMENTS ??
+            import.meta.env.VITE_GLOBAL_ENV_EXPERIMENTS;
+          if (globalExperiments) {
             const unbased: any[] = JSON.parse(atob(globalExperiments)) as any;
             for (const experiment of unbased) {
               experimentsStore.experiments[experiment.id] = experiment.value;

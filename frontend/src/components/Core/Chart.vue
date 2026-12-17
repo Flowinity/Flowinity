@@ -31,7 +31,7 @@
 <script lang="ts">
 import { Bar, Line } from "vue-chartjs";
 import apexchart from "vue3-apexcharts";
-import chartJS, {
+import {
   BarElement,
   CategoryScale,
   Chart as ChartJS,
@@ -128,7 +128,7 @@ export default defineComponent({
         animation: {
           duration: 1
         }
-      } as chartJS.ChartOptions;
+      } as const;
     },
     chartOptions() {
       const result = {

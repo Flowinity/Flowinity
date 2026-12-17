@@ -92,22 +92,14 @@
     <div id="sidebar-top" />
     <div class="justify-between flex-col flex-1 px-3" style="margin-top: 16px">
       <div id="sidebar-flex" class="flex-col flex flex-1 relative">
-        <accessible-transition
-          v-for="[rail, entries] in Object.entries(uiStore.navigation.options)"
-          :key="rail"
-          name="slide-fade"
-          mode="out-in"
-        >
-          <div
-            v-show="uiStore.currentRail?.id === parseInt(rail)"
-            class="flex flex-col gap-1"
-          >
+        <accessible-transition name="slide-fade" mode="out-in">
+          <div :key="uiStore.navigationMode" class="flex flex-col gap-1">
             <SideBarItem
-              v-for="item in entries as NavigationOption[]"
-              :key="item.id + item.path + ''"
+              v-for="item in uiStore.currentNavOptions"
+              :key="item.path || item.name"
               class="flex items-center"
               :item="item"
-              :rail="parseInt(rail)"
+              :rail="uiStore.navigationMode"
               :disabled="
                 item.scopesRequired &&
                 !functions.checkScope(item.scopesRequired, $user.user?.scopes)
@@ -177,25 +169,16 @@
 </template>
 
 <script lang="ts" setup>
-import {
-  useProgressiveUIStore,
-  RailMode,
-  NavigationOption
-} from "@/store/progressive.store";
+import { useProgressiveUIStore, RailMode } from "@/store/progressive.store";
 import { useAppStore } from "@/store/app.store";
-import { computed, nextTick, watch } from "vue";
-import SidebarList from "@/layouts/communications/SidebarList.vue";
+import { computed, watch } from "vue";
 import SideBarItem from "@/layouts/progressive/SideBarItem.vue";
 import SidebarDebug from "@/layouts/progressive/SidebarDebug.vue";
 import SidebarCollections from "@/layouts/progressive/SidebarCollections.vue";
-import MailSidebarList from "@/layouts/mail/SidebarList.vue";
 import WorkspacesSidebarList from "@/layouts/default/WorkspacesSidebarList.vue";
-import AdminSidebarList from "@/components/Admin/AdminSidebarList.vue";
-import CoreSidebar from "@/components/Core/Sidebar.vue";
 import AccessibleTransition from "@/components/Core/AccessibleTransition.vue";
-import CrashComponent from "@/components/Core/CrashAlt.vue";
 import functions from "@/plugins/functions";
-import { RiChat1Line, RiLock2Line, RiLockLine } from "@remixicon/vue";
+import { RiLockLine } from "@remixicon/vue";
 import { useChatStore } from "@/store/chat.store";
 import { useDisplay } from "vuetify";
 import Leave from "@/components/Communications/Dialogs/Leave.vue";
@@ -224,18 +207,6 @@ const menuStyle = computed(() => {
         top: ${uiStore.activeContextMenu.y}px;
         left: ${uiStore.activeContextMenu.x + 10}px;`;
 });
-
-// watch(
-//   () => uiStore.currentRail,
-//   async (val) => {
-//     await nextTick();
-//     const yOffset = -10;
-//     const element = document.getElementById("sidebar-content");
-//     if (element) {
-//       element.scrollTop = 0;
-//     }
-//   }
-// );
 </script>
 <style>
 .slide-fade-enter-active {

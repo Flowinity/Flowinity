@@ -33,7 +33,7 @@
     v-if="
       $user.user &&
       (!$experiments.experiments.REGISTER_INTRO ||
-        $experiments.experiments.REGISTER_INTRO >= RegisterSteps.HANDOFF)
+        Number($experiments.experiments.REGISTER_INTRO) >= RegisterSteps.HANDOFF)
     "
     class="bg"
     @drop="dragDropHandler"
@@ -145,7 +145,7 @@
         v-if="
           !$experiments.experiments.PROGRESSIVE_UI ||
           ($experiments.experiments.REGISTER_INTRO &&
-            $experiments.experiments.REGISTER_INTRO < RegisterSteps.HANDOFF)
+            Number($experiments.experiments.REGISTER_INTRO) < RegisterSteps.HANDOFF)
         "
       />
       <progressive-app-bar v-else />

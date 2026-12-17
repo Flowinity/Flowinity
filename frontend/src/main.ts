@@ -42,10 +42,6 @@ const app = createApp({
   ...App,
   ...{
     watch: {
-      "$route.params.chatId"(val) {
-        if (!val) return;
-        this.$chat.setChat(parseInt(val));
-      },
       "$route.params.mailbox"(val) {
         if (!val) return;
         this.$mail.setMailbox(val);

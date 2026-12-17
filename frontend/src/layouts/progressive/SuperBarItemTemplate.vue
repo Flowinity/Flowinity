@@ -2,6 +2,7 @@
   <super-bar-item
     :class="{ 'tutorial-tip-glow-superbar': tutorialTipActive }"
     :selected="uiStore.navigationMode === item.id"
+    :aria-label="item.name"
     @click="doClick()"
     :badge="item.badge"
     :disabled="

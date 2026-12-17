@@ -1,103 +1,76 @@
 <template>
-  <v-text-field
-    id="gallery-search"
-    :model-value="modelValue"
-    :label="$t('generic.search')"
-    append-inner-icon="mdi-magnify"
-    class="rounded-xl"
-    autocomplete="off"
-    :autofocus="autofocus"
-    @update:model-value="
-      $emit('update:modelValue', $event);
-      focused = true;
-    "
-    @click:append-inner="
-      $emit('update:modelValue', modelValue);
-      $emit('submit');
-      focused = false;
-    "
-    @keydown.enter="
-      $emit('update:modelValue', modelValue);
-      $emit('submit');
-      focused = false;
-    "
-    @focus="focused = true"
-    @change="val = $event.target.value"
-  />
-  <v-scroll-y-transition>
-    <v-card
-      id="gallery-search-menu"
-      v-show="focused"
-      style="
-        position: absolute;
-        z-index: 999;
-        max-height: 400px;
-        overflow-y: visible;
-      "
-      color="toolbar"
-    >
-      <v-container v-if="!mode">
-        <v-kbd>user:{{ $user.user?.username || "username" }}</v-kbd>
-        Filter by user
-        <br />
-        <v-kbd>before:2023-01-01</v-kbd>
-        Before a certain date
-        <br />
-        <v-kbd>after:2023-01-01</v-kbd>
-        After a certain date
-        <br />
-        <v-kbd>during:2023-01-01</v-kbd>
-        During a certain date
-        <!-- <br />
-        <v-kbd>order:asc</v-kbd>
-        Set the direction
-        <br />
-        <v-kbd>type:image</v-kbd>
-        Filter by type-->
-      </v-container>
-      <v-container v-else>
-        <template v-if="mode === GallerySearchMode.User">
+  <div v-click-outside="closeMenu" class="relative">
+    <v-text-field
+      :model-value="modelValue"
+      :label="$t('generic.search')"
+      append-inner-icon="mdi-magnify"
+      class="rounded-xl"
+      autocomplete="off"
+      clearable
+      :autofocus="autofocus"
+      @update:model-value="updateSearch"
+      @click:append-inner="submit()"
+      @keydown="onKeyDown"
+      @focus="focused = true"
+    />
+    <v-scroll-y-transition>
+      <v-card
+        v-if="advanced && focused && (mode || !modelValue)"
+        class="search-suggestions"
+        color="toolbar"
+      >
+        <v-container v-if="!mode" class="text-sm">
+          <div v-if="allowUser">
+            <v-kbd>user:{{ $user.user?.username || "username" }}</v-kbd>
+            Filter by user
+          </div>
+          <div>
+            <v-kbd>before:2023-01-01</v-kbd>
+            Before a certain date
+          </div>
+          <div>
+            <v-kbd>after:2023-01-01</v-kbd>
+            After a certain date
+          </div>
+          <div>
+            <v-kbd>during:2023-01-01..2023-01-31</v-kbd>
+            Date range
+          </div>
+        </v-container>
+        <v-list v-else-if="mode === GallerySearchMode.User" density="compact">
           <v-list-item
-            v-for="(item, index) of items"
-            :key="item.label"
-            :active="
-              index === items.findIndex((i) => i.value === selectedValue)
-            "
-            class="rounded pointer"
-            @mouseover="selectedValue = item.value"
-            @click="
-              $emit('update:modelValue', `${prefix}${item.label}`);
-              $emit('submit');
-              focused = false;
-            "
+            v-for="item in items"
+            :key="item.value"
+            :active="item.value === selectedValue"
+            @mouseenter="selectedValue = item.value"
+            @click="submit(prefix + item.label)"
           >
             <template #prepend>
-              <user-avatar
+              <UserAvatar
                 :user="{ username: item.label, avatar: item.image }"
-                size="30"
-                class="mr-2"
+                :size="30"
+                class="mr-3"
               />
             </template>
             {{ item.label }}
           </v-list-item>
-        </template>
-        <template
-          v-else-if="
-            mode === GallerySearchMode.Before ||
-            mode === GallerySearchMode.After ||
-            mode === GallerySearchMode.During
-          "
-        >
-          <v-date-picker
-            :hide-header="true"
-            :multiple="mode === GallerySearchMode.During ? 2 : undefined"
-            v-model="dateValue"
-            @update:model-value="handleDateUpdate"
-          />
-        </template>
-      </v-container>
-    </v-card>
-  </v-scroll-y-transition>
+          <p
+            v-if="!items.length"
+            class="text-sm text-medium-emphasis px-4 py-2"
+          >
+            {{ $t("gallery.noResults.title") }}
+          </p>
+        </v-list>
+        <v-date-picker
+          v-else
+          :key="mode"
+          hide-header
+          :multiple="mode === GallerySearchMode.During ? 2 : undefined"
+          @update:model-value="handleDateUpdate"
+        />
+      </v-card>
+    </v-scroll-y-transition>
+  </div>
 </template>
 
 <script lang="ts">
@@ -112,6 +85,8 @@ export default defineComponent({
       type: String,
       required: true
     },
+    advanced: { type: Boolean, default: true },
+    allowUser: { type: Boolean, default: true },
     autofocus: {
       type: Boolean,
       default: false
@@ -122,16 +97,11 @@ export default defineComponent({
     return {
       selectedValue: -1,
       focused: false,
-      val: "",
-      dateValue: null,
-      currentTabIndex: -1,
       types: {
         [GallerySearchMode.User]: "user:",
         [GallerySearchMode.Before]: "before:",
         [GallerySearchMode.After]: "after:",
-        [GallerySearchMode.During]: "during:",
-        [GallerySearchMode.Order]: "order:",
-        [GallerySearchMode.Type]: "type:"
+        [GallerySearchMode.During]: "during:"
       }
     };
   },
@@ -140,140 +110,112 @@ export default defineComponent({
       return GallerySearchMode;
     },
     items() {
-      switch (this.mode) {
-        case GallerySearchMode.User:
-          return this.$user.tracked.map((user) => {
-            return {
-              label: user.username,
-              value: user.id,
-              image: user.avatar
-            };
-          });
-        default:
-          return [];
-      }
+      if (this.mode !== GallerySearchMode.User) return [];
+      const query = this.modelValue.slice(this.prefix.length).toLowerCase();
+      return this.$user.tracked
+        .filter((user) => user.username?.toLowerCase().includes(query))
+        .slice(0, 12)
+        .map((user) => ({
+          label: user.username,
+          value: user.id,
+          image: user.avatar
+        }));
     },
-    mode(): GallerySearchMode | null {
-      let lastMode: GallerySearchMode | null = null;
-
-      const segments = this.modelValue.split(" ");
-
-      for (const segment of segments) {
-        let isValidMode = false;
-
-        for (const [key, value] of Object.entries(this.types)) {
-          if (segment.startsWith(value) && segment.includes(":")) {
-            lastMode = key as GallerySearchMode;
-            isValidMode = true;
-            break;
-          }
-        }
-
-        // If a segment is not a valid mode and isn't empty, return null
-        if (!isValidMode && segment.trim() !== "") {
-          return null;
-        }
-      }
-
-      return lastMode;
+    mode(): GallerySearchMode | undefined {
+      if (!this.advanced || /\s/.test(this.modelValue)) return;
+      return Object.keys(this.types).find(
+        (key) =>
+          (this.allowUser || key !== GallerySearchMode.User) &&
+          this.modelValue.startsWith(this.types[key])
+      ) as GallerySearchMode | undefined;
     },
     prefix() {
-      return this.types[this.mode || GallerySearchMode.User];
+      return this.types[this.mode] || "";
     }
   },
-  mounted() {
-    document.addEventListener("keydown", this.onKeyDown);
-    document.addEventListener("click", this.onClick);
-  },
-  unmounted() {
-    this.cancelEvent();
-  },
   methods: {
-    onKeyDown(e: KeyboardEvent) {
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        const nextIndex =
-          this.items.findIndex((i) => i.value === this.selectedValue) + 1;
-        if (nextIndex < this.items.length) {
-          this.selectedValue = this.items[nextIndex].value;
-        } else {
-          this.selectedValue = this.items[0].value;
-        }
+    updateSearch(value: string | null) {
+      this.selectedValue = -1;
+      if (value === null) {
+        this.submit("");
+        return;
       }
-      if (e.key === "ArrowUp") {
-        e.preventDefault();
-        const nextIndex =
-          this.items.findIndex((i) => i.value === this.selectedValue) - 1;
-        if (nextIndex >= 0) {
-          this.selectedValue = this.items[nextIndex].value;
-        } else {
-          this.selectedValue = this.items[this.items.length - 1].value;
-        }
+      this.focused = true;
+      this.$emit("update:modelValue", value);
+    },
+    submit(value = this.modelValue) {
+      this.$emit("update:modelValue", value);
+      this.closeMenu();
+      this.$emit("submit");
+    },
+    onKeyDown(event: KeyboardEvent) {
+      if (event.isComposing) return;
+      if (event.key === "Escape") {
+        this.closeMenu();
+        return;
       }
+      const items = this.focused ? this.items : [];
+      const index = items.findIndex(
+        (item) => item.value === this.selectedValue
+      );
       if (
-        (e.key === "Enter" || e.key === "Tab") &&
-        this.items.length > 0 &&
-        this.selectedIndex !== -1
+        items.length &&
+        (event.key === "ArrowDown" || event.key === "ArrowUp")
       ) {
-        e.preventDefault();
-        const item = this.items.find((i) => i.value === this.selectedValue);
-        if (!item) return;
-        this.$emit("update:modelValue", `${this.prefix}${item?.label || ""}`);
-      }
-      if (e.key === "Escape") {
+        event.preventDefault();
+        const next =
+          event.key === "ArrowDown"
+            ? index + 1
+            : index < 0
+            ? items.length - 1
+            : index - 1;
+        this.selectedValue = items[(next + items.length) % items.length].value;
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        this.submit(
+          index < 0 ? this.modelValue : this.prefix + items[index].label
+        );
+      } else if (event.key === "Tab") {
+        if (index >= 0) {
+          event.preventDefault();
+          this.$emit(
+            "update:modelValue",
+            this.prefix + items[index].label + " "
+          );
+        }
         this.closeMenu();
       }
-    },
-    onClick(e: any) {
-      if (
-        !e.target ||
-        (e.target.id !== "gallery-search" &&
-          !e.composedPath().find((el) => el.id === "gallery-search-menu"))
-      ) {
-        this.closeMenu();
-      }
-    },
-    cancelEvent() {
-      document.removeEventListener("keydown", this.onKeyDown);
-      document.removeEventListener("click", this.onClick);
     },
     closeMenu() {
       this.focused = false;
+      this.selectedValue = -1;
     },
-    handleDateUpdate(val: string | string[]) {
+    handleDateUpdate(value: unknown) {
+      const dates = (Array.isArray(value) ? value : [value]).filter(
+        (date): date is Date => date instanceof Date
+      );
       if (
-        (this.mode === GallerySearchMode.During &&
-          this.dateValue.length === 2) ||
-        this.mode !== GallerySearchMode.During
-      ) {
-        this.$emit(
-          "update:modelValue",
-          `${this.prefix}${
-            this.mode === GallerySearchMode.During
-              ? `${this.dateValue[0].toISOString().split("T")[0]}..${
-                  this.dateValue[this.dateValue.length - 1]
-                    .toISOString()
-                    .split("T")[0]
-                }`
-              : this.dateValue.toISOString().split("T")[0]
-          }`
-        );
-        this.focused = false;
-        this.$emit("submit");
-      }
-    }
-  },
-  watch: {
-    modelValue(val) {
-      if (this.mode) {
-        const selectedItem = this.items.find(
-          (i) => i.value === this.selectedValue
-        );
-        if (selectedItem?.label !== val.replace(this.prefix, "")) {
-          this.selectedValue = -1;
-        }
-      }
+        !dates[0] ||
+        (this.mode === GallerySearchMode.During && dates.length !== 2)
+      )
+        return;
+      const range = dates
+        .map((date) => this.$date(date).format("YYYY-MM-DD"))
+        .sort()
+        .join("..");
+      this.submit(this.prefix + range);
     }
   }
 });
 </script>
+
+<style scoped>
+.search-suggestions {
+  position: absolute;
+  z-index: 999;
+  top: calc(100% - 16px);
+  max-height: min(400px, 55vh);
+  max-width: 100%;
+  overflow: auto;
+}
+</style>

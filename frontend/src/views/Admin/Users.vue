@@ -1,4 +1,8 @@
 <template>
+  <div class="bg-red" v-if="!$experiments.experiments.PROGRESSIVE_UI">
+    <br />
+    !!NEW UI ONLY!!
+  </div>
   <BanUser v-model:ban-wizard="banWizard" />
   <CoreDialog
     v-if="subWizard.user"
@@ -82,7 +86,12 @@
       </v-toolbar>
       <v-container>
         <v-text-field label="Search" v-model="search"></v-text-field>
-        <v-data-table :headers="headers" :items="filteredUsers">
+        <v-data-table
+          show-select
+          v-model="selected"
+          :headers="headers"
+          :items="filteredUsers"
+        >
           <template #[`item.banned`]="{ item }: any">
             {{ item.banned ? "Yes" : "No" }}
             <template v-if="item.pendingDeletionDate">
@@ -154,6 +163,7 @@ export default defineComponent({
   data() {
     return {
       users: [],
+      selected: [],
       headers: [
         {
           title: "ID",

@@ -3,7 +3,6 @@ import { defineStore } from "pinia";
 import axios from "@/plugins/axios";
 import { useExperimentsStore } from "@/store/experiments.store";
 import vuetify from "@/plugins/vuetify";
-import { useRoute } from "vue-router";
 import { Platform, useAppStore } from "@/store/app.store";
 import { useUserStore } from "@/store/user.store";
 import { useFriendsStore } from "@/store/friends.store";
@@ -54,6 +53,7 @@ export const useChatStore = defineStore("chat", {
   state: () => ({
     search: {
       value: false,
+      version: 0,
       results: {
         items: [] as Message[],
         pager: {
@@ -75,12 +75,14 @@ export const useChatStore = defineStore("chat", {
     loadingNew: false,
     notifications: 0,
     limit: 0,
-    chats: [] as Chat[],
+    chats: [] as (Chat & { typers?: Typing[] })[],
     loading: false,
     drafts: {},
     selectedChatId: parseInt(localStorage.getItem("selectedChatId") || "0"),
     memberSidebarShown: true,
-    isReady: null,
+    isReady: 0,
+    chatLoadVersion: 0,
+    loadFailed: false,
     trustedDomains: [] as string[],
     dialogs: {
       leave: {
@@ -305,19 +307,12 @@ export const useChatStore = defineStore("chat", {
       });
       return true;
     },
-    async jumpToMessage(message: number, associationId: number) {
-      if (!(await this.doJump(message))) {
-        const messagesStore = useMessagesStore();
-        messagesStore.messages[associationId] = null;
-        this.loadingNew = true;
-        await this.loadHistory(
-          undefined,
-          ScrollPosition.Top,
-          message ? message + 30 : undefined
-        );
-        this.loadingNew = false;
-        await this.doJump(message);
-      }
+    async jumpToMessage(message: number, associationId = this.selectedChatId) {
+      if (this.isReady !== associationId || (await this.doJump(message)))
+        return;
+      if (this.isReady !== associationId) return;
+      await this.loadHistory(undefined, ScrollPosition.Top, message + 30);
+      if (this.isReady === associationId) await this.doJump(message);
     },
     merge(message: Message, index: number, associationId: number) {
       if (message.replyId) return false;
@@ -331,17 +326,31 @@ export const useChatStore = defineStore("chat", {
         return false;
       return prev.userId === message.userId;
     },
-    async doSearch(sort: number) {
+    async doSearch(sort: number, page = 1) {
+      const version = ++this.search.version;
+      const chatVersion = this.chatLoadVersion;
       this.search.loading = true;
-      this.search.results = await this.getMessages({
-        search: {
-          query: this.search.query
-        },
-        page: this.search.results.pager.currentPage || 1,
-        associationId: this.selectedChatId,
-        position: !sort ? ScrollPosition.Top : ScrollPosition.Bottom
-      });
-      this.search.loading = false;
+      try {
+        const results = await this.getMessages({
+          search: { query: this.search.query },
+          page,
+          associationId: this.selectedChatId,
+          position: !sort ? ScrollPosition.Top : ScrollPosition.Bottom
+        });
+        if (
+          chatVersion === this.chatLoadVersion &&
+          version === this.search.version
+        ) {
+          this.search.results = results;
+        }
+      } finally {
+        if (
+          chatVersion === this.chatLoadVersion &&
+          version === this.search.version
+        ) {
+          this.search.loading = false;
+        }
+      }
     },
     getDraft(chatId: string) {
       return this.drafts[chatId];
@@ -507,7 +516,10 @@ export const useChatStore = defineStore("chat", {
           "readChat",
           chatId || this.selectedChatId
         );
-        if (this.selectedChat) this.selectedChat.unread = 0;
+        const chat = this.chats.find(
+          (c) => c.association?.id === (chatId || this.selectedChatId)
+        );
+        if (chat) chat.unread = 0;
       }
     },
     async typing() {
@@ -528,64 +540,79 @@ export const useChatStore = defineStore("chat", {
         ? structuredClone(data.messagesPaged)
         : structuredClone(data.messages);
     },
-    async setChat(id: number) {
-      this.loading = true;
-      const experimentsStore = useExperimentsStore();
-      const messagesStore = useMessagesStore();
-      if (!experimentsStore.experiments.COMMUNICATIONS_KEEP_LOADED) {
-        if (messagesStore.messages[this.selectedChatId])
-          messagesStore.messages[this.selectedChatId] = [];
-      }
-      this.selectedChatId = id;
-      localStorage.setItem("selectedChatId", id.toString());
-      const appStore = useAppStore();
-      const chat = this.chats.find(
-        (chat: Chat) => chat.association.id === id
-      ) as Chat;
-      appStore.title = this.chatName(this.selectedChat);
-      const data = await this.getMessages({
-        associationId: id,
-        position: ScrollPosition.Top
-      });
-      if (id !== this.selectedChatId) return;
-      const index = this.chats.findIndex(
-        (chat: Chat) => chat.association.id === id
-      );
-      messagesStore.messages[id] = data;
-      if (this.chats.length) {
-        if (index === -1) {
-          this.chats.push({
-            ...(this.chats.find(
-              (chat: Chat) => chat.association.id === id
-            ) as Chat),
-            unread: 0,
-            association: {
-              id
-            }
-          });
-        } else {
-          this.chats[index] = {
-            ...(this.chats.find(
-              (chat: Chat) => chat.association.id === id
-            ) as Chat),
-            unread: 0
-          };
-        }
-      }
-      if (chat) this.setNavItem(chat);
-      await this.loadChatUsers(id);
+    closeChat(id: number) {
+      if (this.selectedChatId !== id) return;
+      this.chatLoadVersion++;
+      this.isReady = 0;
+      this.search.value = false;
+      this.search.query = "";
+      this.search.results.items = [];
+      this.search.results.pager.currentPage = 1;
+      this.search.results.pager.totalItems = 0;
+      this.search.results.pager.totalPages = 0;
+      this.search.loading = false;
       this.loading = false;
-      this.isReady = id;
+      this.loadingNew = false;
+      this.loadFailed = false;
+      this.loadNew = false;
+      if (this.selectedChat?.association?.hidden) {
+        this.chats = this.chats.filter((chat) => chat.association?.id !== id);
+      }
+      if (!useExperimentsStore().experiments.COMMUNICATIONS_KEEP_LOADED) {
+        delete useMessagesStore().messages[id];
+      }
+    },
+    async setChat(id: number) {
+      const version = ++this.chatLoadVersion;
+      this.selectedChatId = id;
+      this.loading = true;
+      this.loadFailed = false;
+      this.isReady = 0;
+      this.loadNew = false;
+      this.loadingNew = false;
+      const appStore = useAppStore();
+      const messagesStore = useMessagesStore();
+      // Keep live messages that arrive after the history snapshot was taken.
+      const buffer = (messagesStore.messages[id] ??= []);
+      const cachedIds = new Set(buffer.map((message) => message.id));
       appStore.title = this.chatName(this.selectedChat);
-      this.readChat();
+      try {
+        // Load the list/members and the first message page concurrently.
+        const [data] = await Promise.all([
+          this.getMessages({ associationId: id, position: ScrollPosition.Top }),
+          this.loadChatUsers(id, version)
+        ]);
+        if (version !== this.chatLoadVersion) return;
+        const chat = this.selectedChat;
+        if (!chat) {
+          this.loadFailed = true;
+          return;
+        }
+        const fetchedIds = new Set(data.map((message) => message.id));
+        const incoming = buffer.filter(
+          (message) => !cachedIds.has(message.id) && !fetchedIds.has(message.id)
+        );
+        messagesStore.messages[id] = [...incoming, ...data];
+        this.setNavItem(chat);
+        appStore.title = this.chatName(chat);
+        this.isReady = id;
+        this.readChat(id);
+      } catch (error) {
+        if (version !== this.chatLoadVersion) return;
+        this.loadFailed = true;
+        console.error("[Flowinity] Could not load conversation", error);
+      } finally {
+        if (version === this.chatLoadVersion) this.loading = false;
+      }
+      localStorage.setItem("selectedChatId", String(id));
     },
     setNavItem(chat: Chat) {
       const uiStore = useProgressiveUIStore();
-      const route = useRoute();
       const userStore = useUserStore();
       const experiments = useExperimentsStore();
       uiStore.currentNavItem = {
         item: {
+          _rail: RailMode.CHAT,
           name: this.chatName(chat) || "Loading...",
           icon: h(UserAvatar, {
             chat: chat.recipient ? undefined : chat,
@@ -606,33 +633,32 @@ export const useChatStore = defineStore("chat", {
           : []
       };
     },
-    async loadChatUsers(associationId: number) {
-      if (!this.chats.length) await this.getChats();
-      let index = this.chats.findIndex(
-        (chat: Chat) => chat.association.id === associationId
+    async loadChatUsers(associationId: number, version?: number) {
+      const existing = this.chats.find(
+        (chat) => chat.association?.id === associationId
       );
-      if (index === -1) return;
-      if (!this.chats[index]?.users) {
-        const {
-          data: { chat: chatData }
-        } = await useApolloClient().client.query({
-          query: ChatQuery,
-          variables: {
-            input: {
-              associationId
-            }
-          }
-        });
-        index = this.chats.findIndex(
-          (chat: Chat) => chat.association.id === associationId
-        );
+      if (existing?.users) return;
+      // A direct visit can resolve before the sidebar list. Fetch enough
+      // metadata to render this conversation independently in that case.
+      const {
+        data: { chat }
+      } = await useApolloClient().client.query({
+        query: ChatQuery,
+        variables: { input: { associationId }, includeSummary: !existing }
+      });
+      if (version !== undefined && version !== this.chatLoadVersion) return;
+      const index = this.chats.findIndex(
+        (c) => c.association?.id === associationId
+      );
+      if (index !== -1) {
         this.chats[index] = {
-          ...(this.chats.find(
-            (chat: Chat) => chat.association.id === associationId
-          ) as Chat),
-          ...chatData
+          ...this.chats[index],
+          users: chat.users,
+          ranks: chat.ranks,
+          invites: chat.invites
         };
-        this.setNavItem(this.chats[index]);
+      } else if (chat.association?.id === this.selectedChatId) {
+        this.chats.unshift(chat);
       }
     },
     async loadHistory(
@@ -640,60 +666,58 @@ export const useChatStore = defineStore("chat", {
       position: ScrollPosition = ScrollPosition.Top,
       offset?: number
     ) {
-      if (import.meta.env.DEV) console.log("called history", offset, position);
+      const id = this.selectedChatId;
+      const version = this.chatLoadVersion;
       const messagesStore = useMessagesStore();
-      if (offset) {
-        messagesStore.messages[this.selectedChatId] = null;
-        this.loadNew = true;
-      }
+      const messages = messagesStore.messages[id];
+      if (!messages || this.isReady !== id) return;
       this.loadingNew = true;
-      if ($state) $state.loading();
-      const data = await this.getMessages({
-        associationId: this.selectedChatId,
-        position,
-        offset:
-          offset !== undefined
-            ? offset
-            : position === ScrollPosition.Top
-            ? this.currentOffset.up
-            : this.currentOffset.down,
-        limit: 50
-      });
-
-      if (data.length) {
+      $state?.loading();
+      try {
+        const data = await this.getMessages({
+          associationId: id,
+          position,
+          offset:
+            offset ??
+            (position === ScrollPosition.Top
+              ? this.currentOffset.up
+              : this.currentOffset.down),
+          limit: 50
+        });
+        if (
+          version !== this.chatLoadVersion ||
+          messagesStore.messages[id] !== messages
+        )
+          return;
         if (offset) {
-          messagesStore.messages[this.selectedChatId] = data;
-        } else {
-          if (position === ScrollPosition.Top) {
-            messagesStore.messages[this.selectedChatId].push(...data);
-            if (messagesStore.messages[this.selectedChatId]?.length > 350) {
-              this.loadNew = true;
-              messagesStore.messages[this.selectedChatId].splice(0, 50);
-            }
-          } else {
-            messagesStore.messages[this.selectedChatId].unshift(...data);
-            if (messagesStore.messages[this.selectedChatId]?.length > 350) {
-              this.loadNew = true;
-              messagesStore.messages[this.selectedChatId].splice(-50);
-            }
+          if (data.length) {
+            messagesStore.messages[id] = data;
+            this.loadNew = true;
           }
+          return;
         }
-        if ($state) $state.loaded();
-        if (data.length < 50 || offset === 0) {
-          if ($state) $state.complete();
+        const existing = new Set(messages.map((message) => message.id));
+        const fresh = data.filter((message) => !existing.has(message.id));
+        if (position === ScrollPosition.Top) {
+          messages.push(...fresh);
+          if (messages.length > 350) {
+            this.loadNew = true;
+            messages.splice(0, 50);
+          }
+        } else {
+          messages.unshift(...fresh);
+          if (messages.length > 350) messages.splice(-50);
+          if (data.length < 50) this.loadNew = false;
         }
-        this.loadingNew = false;
-        if (offset) {
-          this.loadNew = true;
-        }
-      } else {
-        if ($state) $state.complete();
-        this.loadingNew = false;
-        if (ScrollPosition.Bottom) {
-          this.loadNew = false;
-        }
+        if (fresh.length) $state?.loaded();
+        if (!fresh.length || data.length < 50) $state?.complete();
+      } catch (error) {
+        if (version !== this.chatLoadVersion) return;
+        if ($state) $state.error();
+        else throw error;
+      } finally {
+        if (version === this.chatLoadVersion) this.loadingNew = false;
       }
-      this.loadingNew = false;
     },
     async getChats() {
       const {
@@ -702,10 +726,14 @@ export const useChatStore = defineStore("chat", {
         query: ChatsQuery,
         fetchPolicy: "network-only"
       });
+      const selected = this.selectedChat;
+      const previous = new Map<number, Chat>(
+        this.chats.map((chat) => [chat.id, chat] as const)
+      );
       this.chats = chats
         .map((chat) => {
           return {
-            ...this.chats.find((c) => c.id === chat.id),
+            ...previous.get(chat.id),
             ...chat
           };
         })
@@ -715,6 +743,14 @@ export const useChatStore = defineStore("chat", {
             Number(b.id) - Number(a.id)
           );
         });
+
+      if (
+        selected &&
+        !this.chats.some((chat) => chat.id === selected.id) &&
+        (this.isReady || this.loading)
+      ) {
+        this.chats.unshift(selected);
+      }
       this.emoji = userEmoji;
     },
     async init() {
@@ -742,7 +778,9 @@ export const useChatStore = defineStore("chat", {
       } catch {
         //
       }
-      this.getChats();
+      this.getChats().catch((error) =>
+        console.error("[Flowinity] Could not load chat list", error)
+      );
     },
     chatName(chat: Chat) {
       if (!chat) return "Communications";
@@ -809,8 +847,8 @@ export const useChatStore = defineStore("chat", {
         return "";
       }
     },
-    totalUnread(state) {
-      const val = state.chats.reduce((total: number, chat: Chat) => {
+    totalUnread(): number {
+      const val = this.chats.reduce((total: number, chat: Chat) => {
         return total + chat.unread;
       }, 0);
       const appStore = useAppStore();
@@ -823,16 +861,16 @@ export const useChatStore = defineStore("chat", {
       }
       return val;
     },
-    selectedChat(state) {
-      return state.chats.find(
-        (chat: Chat) => chat.association.id === state.selectedChatId
-      ) as Chat | null;
+    selectedChat(): (Chat & { typers?: Typing[] }) | undefined {
+      return this.chats.find(
+        (chat: Chat) => chat.association.id === this.selectedChatId
+      );
     },
     communicationsSidebar() {
       return !vuetify.display.mobile.value && !useAppStore().rail;
     },
-    memberSidebar(state) {
-      if (!state.memberSidebarShown) return false;
+    memberSidebar() {
+      if (!this.memberSidebarShown) return false;
       const experimentsStore = useExperimentsStore();
       if (experimentsStore.experiments["COMMUNICATIONS_QUAD_SIDEBAR_LOWRES"])
         return true;
@@ -848,9 +886,9 @@ export const useChatStore = defineStore("chat", {
         "/communications/"
       );
     },
-    commsSidebar(state) {
+    commsSidebar() {
       return this.$router.currentRoute.value.path.startsWith(
-        `/communications/${state.selectedChatId}`
+        `/communications/${this.selectedChatId}`
       );
     }
   }

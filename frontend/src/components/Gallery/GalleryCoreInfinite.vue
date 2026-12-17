@@ -494,7 +494,6 @@ export default defineComponent({
   },
   mounted() {
     this.setAppBar();
-    this.$ui.navigationMode = RailMode.GALLERY;
   },
   methods: {
     append() {

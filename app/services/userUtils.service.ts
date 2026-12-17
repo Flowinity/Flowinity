@@ -238,6 +238,7 @@ export class UserUtilsService {
         id: userId,
         ...nick?.toJSON()
       })
+    await pubSub.publish(`UPDATE_USER:${userId}`, userId)
     return name
   }
 
@@ -453,19 +454,6 @@ export class UserUtilsService {
     banner: string | null,
     type: "banner" | "avatar"
   ) {
-    if (type === "avatar") {
-      this.emitToTrackedUsers(
-        userId,
-        "changeAvatar",
-        {
-          id: userId,
-          avatar: banner
-        },
-        true,
-        SocketNamespaces.TRACKED_USERS,
-        true
-      )
-    }
     const update = await User.update(
       {
         [type]: banner
@@ -477,6 +465,19 @@ export class UserUtilsService {
       }
     )
     redis.json.del(`user:${userId}`)
+    if (type === "avatar") {
+      await this.emitToTrackedUsers(
+        userId,
+        "changeAvatar",
+        {
+          id: userId,
+          avatar: banner
+        },
+        true,
+        SocketNamespaces.TRACKED_USERS,
+        true
+      )
+    }
     return update
   }
 
@@ -1101,6 +1102,7 @@ export class UserUtilsService {
             }
           })
         )
+      await pubSub.publish(`UPDATE_USER:${userId}`, userId)
     }
 
     return uniqueUserIds.filter(Number)

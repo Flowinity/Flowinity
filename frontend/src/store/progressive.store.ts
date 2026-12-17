@@ -100,6 +100,7 @@ import { useExperimentsStore } from "@/store/experiments.store";
 import { Platform, useAppStore } from "@/store/app.store";
 import UserAvatar from "@/components/Users/UserAvatar.vue";
 import {
+  ChatType,
   FriendAction,
   FriendStatus,
   PartialUserBase,
@@ -181,6 +182,7 @@ export const useProgressiveUIStore = defineStore("progressive", () => {
   const mailStore = useMailStore();
   const friendStore = useFriendsStore();
   const appStore = useAppStore();
+  const experiments = useExperimentsStore();
   const drawer = ref(false);
   const appBarReady = ref(false);
   const loggedInViewReady = ref(false);
@@ -189,61 +191,28 @@ export const useProgressiveUIStore = defineStore("progressive", () => {
     return appBarReady.value && loggedInViewReady.value;
   });
 
-  function getParent(itemPath: string) {
-    let find: NavigationOption | undefined;
-    for (const key in navigation.value.railOptions) {
-      const included = navigation.value.options[key]?.find(
-        (option) => option.path === itemPath
-      );
-      if (included) {
-        find = navigation.value.railOptions.find(
-          (option) => option.path === itemPath
-        );
-        break;
-      }
-      const findIn = navigation.value.options[key]?.find((option) =>
-        option.options?.find((o) => o.path === itemPath)
-      );
-      if (findIn) {
-        find = navigation.value.options[key].find(
-          (option) => option.path === findIn.path
-        );
-      }
-    }
-    return find;
-  }
-
   const lookupNav = computed(() => {
-    const pathToOption: Record<string, NavigationOption & { _rail: number }> =
-      {};
-    // Flatten the navigation options recursively, if it's a sub-option, the parent path for all nav options will be included
-    const flattenNavigation = (
-      options: NavigationOption[],
+    const byPath: Record<string, NavigationOption & { _rail: RailMode }> = {};
+    const { options, railOptions } = navigation.value;
+    function indexOptions(
+      items: NavigationOption[],
+      rail: NavigationOption,
       parentPath = ""
-    ) => {
-      options.forEach((option) => {
-        if (option.path) {
-          pathToOption[option.path] = {
-            ...option,
-            // check if only 1 slash
-            rail: getParent(option.path),
-            _rail: -1,
-            parentPath
-          };
-        }
-        if (option.options) {
-          flattenNavigation(option.options, option.path || parentPath);
-        }
-      });
-    };
-    for (const mode in navigation.value.options) {
-      flattenNavigation(navigation.value.options[mode]);
+    ) {
+      for (const item of items) {
+        if (item.path)
+          byPath[item.path] = { ...item, rail, _rail: rail.id, parentPath };
+        if (item.options)
+          indexOptions(item.options, rail, item.path || parentPath);
+      }
     }
-    return pathToOption;
+    for (const rail of railOptions) {
+      indexOptions(options[rail.id] ?? [], rail);
+    }
+    return byPath;
   });
   const navigationMode = ref<RailMode>(
-    parseInt(localStorage.getItem("railMode") || "0") ||
-      (RailMode.HOME as RailMode as RailMode)
+    parseInt(localStorage.getItem("railMode") || "0") || RailMode.HOME
   );
   const navigation = computed({
     get() {
@@ -341,7 +310,7 @@ export const useProgressiveUIStore = defineStore("progressive", () => {
             },
             {
               icon: markRaw(RiSparkling2Line),
-              name: `AutoCollects`,
+              name: `Automations`,
               path: "/autoCollect",
               selectedIcon: markRaw(RiSparkling2Fill),
               badge: userStore.user?.pendingAutoCollects || "",
@@ -577,7 +546,7 @@ export const useProgressiveUIStore = defineStore("progressive", () => {
                   action: async () => {
                     const data = await chatStore.createChat(
                       [chat.recipient.id],
-                      "DIRECT"
+                      ChatType.Direct
                     );
                     const router = window._tpu_router;
                     router.push(`/communications/${data.association.id}`);
@@ -1070,44 +1039,40 @@ export const useProgressiveUIStore = defineStore("progressive", () => {
   const shifting = ref(false);
 
   document.addEventListener("keydown", (e: KeyboardEvent) => {
-    const experiments = useExperimentsStore();
     if (!experiments.experiments.PROGRESSIVE_UI) return;
 
     shifting.value = e.shiftKey;
+    if (!e.ctrlKey || !e.shiftKey || !["ArrowUp", "ArrowDown"].includes(e.key))
+      return;
 
-    const eligible = navigation.value.railOptions.filter((rail) => {
-      // scared to touch this
-      //@ts-ignore
-      if (rail.fake) return false;
-      if (!rail.experimentsRequired) return true;
-
-      return (
-        rail.experimentsRequired.every((exp) => experiments.experiments[exp]) &&
-        (!rail.scopesRequired ||
-          rail.scopesRequired.every((scope) =>
-            functions.checkScope(scope, userStore.user?.scopes || "")
-          ))
-      );
-    });
+    const eligible = navigation.value.railOptions.filter(
+      (rail: NavigationOption) => {
+        return (
+          !rail.fake &&
+          (!rail.experimentsRequired ||
+            rail.experimentsRequired.every(
+              (exp) => experiments.experiments[exp]
+            )) &&
+          (!rail.scopesRequired ||
+            functions.checkScope(
+              rail.scopesRequired,
+              userStore.user?.scopes || ""
+            ))
+        );
+      }
+    );
 
     // Sort eligible rails by id in ascending order
     eligible.sort((a, b) => a.id - b.id);
     const currentIndex = eligible.findIndex(
       (rail) => rail.id === navigationMode.value
     );
-    if (e.ctrlKey && e.shiftKey && e.key === "ArrowUp") {
-      e.preventDefault();
-      if (navigationMode.value <= 0) return;
-      navigationMode.value = eligible[currentIndex - 1]?.id || 0;
-    } else if (e.ctrlKey && e.shiftKey && e.key === "ArrowDown") {
-      e.preventDefault();
-      if (!eligible[currentIndex + 1]) return;
-      navigationMode.value = eligible[currentIndex + 1]?.id || 0;
-    }
+    e.preventDefault();
+    const next = eligible[currentIndex + (e.key === "ArrowUp" ? -1 : 1)];
+    if (next) navigationMode.value = next.id;
   });
 
   document.addEventListener("keyup", (e: KeyboardEvent) => {
-    const experiments = useExperimentsStore();
     if (!experiments.experiments.PROGRESSIVE_UI) return;
     if (!shifting.value) return;
     shifting.value = false;
@@ -1120,16 +1085,12 @@ export const useProgressiveUIStore = defineStore("progressive", () => {
     );
   });
 
-  watch(
-    () => currentRail.value,
-    (val) => {
-      if (!val) return;
-      localStorage.setItem("railMode", val.id.toString());
-    }
-  );
+  watch(navigationMode, (mode) => {
+    localStorage.setItem("railMode", String(mode));
+  });
 
   const appBarImage: Ref<string | null> = ref(null);
-  const appBarHeight = ref<"auto" | "unset" | number>(64);
+  const appBarHeight = ref(64);
   const appBarType = ref<"stick" | "collapse">("stick");
 
   const heightOffset = computed(() => {
@@ -1152,21 +1113,29 @@ export const useProgressiveUIStore = defineStore("progressive", () => {
     return navigation.value.miscOptions[navigationMode.value as RailMode];
   });
 
+  const currentNavPath = computed(() => {
+    const path = route.path.replace(/\/$/, "") || "/";
+    if (
+      path === "/communications/home" ||
+      path === "/social" ||
+      path.startsWith("/social/")
+    ) {
+      if (!experiments.experiments.SUPERBAR_SOCIAL_HUB) return "/social";
+      if (path === "/communications/home" || path === "/social")
+        return "/social/feed";
+    }
+    return path;
+  });
+
   const currentNavItem = computed({
     get() {
-      const lookup = lookupNav.value[route.path];
+      const lookup = lookupNav.value[currentNavPath.value];
       if (
         (!lookup || lookup.allowOverride) &&
         _currentNavItem.value?.item?.path === route.path
       )
         return _currentNavItem.value;
-      if (!lookup) {
-        console.warn(
-          "[Flowinity/Nav] No automatic navigation option found for",
-          route.path + ", this can have unintended consequences."
-        );
-        return null;
-      }
+      if (!lookup) return null;
       // include parentPath recursively so that all parents are in the one array
       const parents = (path: string) => {
         const parent = lookupNav.value[path];
@@ -1251,6 +1220,57 @@ export const useProgressiveUIStore = defineStore("progressive", () => {
       : {}
   );
 
+  function routeRail(path: string): RailMode | undefined {
+    const section = path.split("/")[1];
+    if (section === "social")
+      return experiments.experiments.SUPERBAR_SOCIAL_HUB
+        ? RailMode.SOCIAL
+        : RailMode.CHAT;
+    // Resolve detail pages even before their chat, file or workspace data loads.
+    if (section === "communications" || section === "invite")
+      return RailMode.CHAT;
+    if (section === "collections" || route.name === "Attachment Item")
+      return RailMode.GALLERY;
+    if (section === "notes") return RailMode.WORKSPACES;
+    if (path === "/settings/about" || section === "u") return RailMode.HOME;
+    const root = "/" + section;
+    return (
+      lookupNav.value[path]?._rail ??
+      lookupNav.value[root]?._rail ??
+      navigation.value.railOptions.find((rail) => rail.path === root)?.id ??
+      (navigation.value.miscOptions[RailMode.HOME].some(
+        (item) => item.path === path
+      )
+        ? RailMode.HOME
+        : undefined)
+    );
+  }
+
+  // A rail can be opened without navigating. Only resync on navigation or
+  // when experiments change which rail owns a page.
+  watch(
+    [
+      () => route.path,
+      () => experiments.experiments.SUPERBAR_SOCIAL_HUB,
+      () => experiments.experiments.USERS_IN_DASH,
+      () => experiments.experiments.PROGRESSIVE_UI
+    ],
+    ([path]) => {
+      if (!experiments.experiments.PROGRESSIVE_UI) return;
+      const mode = routeRail(currentNavPath.value);
+      if (mode == null) return;
+      navigationMode.value = mode;
+      if (lastRailRoutes.value[mode] !== path) {
+        lastRailRoutes.value[mode] = path;
+        localStorage.setItem(
+          "lastRailRoutes",
+          JSON.stringify(lastRailRoutes.value)
+        );
+      }
+    },
+    { immediate: true }
+  );
+
   return {
     drawer,
     navigation,
@@ -1258,6 +1278,7 @@ export const useProgressiveUIStore = defineStore("progressive", () => {
     heightOffset,
     scrollPosition,
     currentNavItem,
+    currentNavPath,
     _currentNavItem,
     currentNavOptions,
     currentMiscNavOptions,

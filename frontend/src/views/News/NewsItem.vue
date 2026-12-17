@@ -60,6 +60,7 @@ async function getAnnouncement() {
   announcement.value = data.announcement as AnnouncementQuery["announcement"];
   uiStore._currentNavItem = {
     item: {
+      _rail: RailMode.HOME,
       name: announcement.value?.title || "Not Found",
       icon: RiNewsLine,
       path: `/news/${id.value}`

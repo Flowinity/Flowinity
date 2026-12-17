@@ -1,13 +1,15 @@
 <template>
   <v-container>
-    <div class="float-right" v-if="!$experiments.experiments.PROGRESSIVE_UI">
-      <tpu-btn class="rounded-xl ml-2" to="/autoCollect/configure">
-        <v-icon class="mr-2">mdi-cog</v-icon>
-        {{ $t("autoCollects.configure.title") }}
-      </tpu-btn>
-    </div>
-    <br />
-    <br />
+    <template v-if="!$experiments.experiments.PROGRESSIVE_UI">
+      <div class="float-right">
+        <tpu-btn class="rounded-xl ml-2" to="/autoCollect/configure">
+          <v-icon class="mr-2">mdi-cog</v-icon>
+          {{ $t("autoCollects.configure.title") }}
+        </tpu-btn>
+      </div>
+      <br />
+      <br />
+    </template>
     <v-row v-if="autoCollects.length">
       <v-col
         v-for="item in autoCollects"
@@ -60,7 +62,7 @@ export default defineComponent({
   },
   mounted() {
     this.getAutoCollects();
-    this.$app.title = "AutoCollects";
+    this.$app.title = "Automations";
   },
   methods: {
     async getAutoCollects() {

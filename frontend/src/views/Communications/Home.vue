@@ -74,16 +74,16 @@
           <overline position="start">Offline</overline>
           <FriendsList :friends="currentFriendsOffline" />
         </template>
-        <FriendsList :friends="<Friend[]>searchWrapper" v-else />
+        <FriendsList :friends="searchWrapper as Friend[]" v-else />
       </template>
       <template v-else-if="tab === 2">
-        <FriendsList :friends="<Friend[]>searchWrapper" />
+        <FriendsList :friends="searchWrapper as Friend[]" />
       </template>
       <template v-else-if="tab === 3">
-        <FriendsList :friends="<Friend[]>searchWrapper" />
+        <FriendsList :friends="searchWrapper as Friend[]" />
       </template>
       <template v-else-if="tab === 4">
-        <BlockList :friends="<BlockedUser[]>searchWrapper" />
+        <BlockList :friends="searchWrapper as BlockedUser[]" />
       </template>
       <template v-else-if="tab === 5">
         <v-container class="d-flex flex-column">
@@ -160,7 +160,6 @@ import PlaceholderCheckerboard from "@/components/Core/PlaceholderCheckerboard.v
 import { useExperimentsStore } from "@/store/experiments.store";
 import { useRoute } from "vue-router";
 import { VContainer } from "vuetify/components";
-import { RailMode, useProgressiveUIStore } from "@/store/progressive.store";
 
 const appStore = useAppStore();
 const chatStore = useChatStore();
@@ -224,7 +223,7 @@ async function getPromotedChat() {
 const recentChats = computed(() => {
   // find ones with _redisSortDate within 48h
   const chats = chatStore.chats.filter((chat) => {
-    return chat._redisSortDate > Date.now() - 48 * 60 * 60 * 1000;
+    return Number(chat._redisSortDate) > Date.now() - 48 * 60 * 60 * 1000;
   });
   return promotedGroup.value ? [...chats, promotedGroup.value] : chats;
 });
@@ -342,18 +341,14 @@ function setTabString(val: string) {
 
 watch(
   () => route.params.tab,
-  (val) => {
-    setTabString(<string>val);
-  }
+  (tab) => setTabString(typeof tab === "string" ? tab : "feed"),
+  { immediate: true }
 );
 
-const uiStore = useProgressiveUIStore();
 onMounted(() => {
   appStore.title = "Social Hub";
   appStore.railMode = "communications";
-  if (superBarMode.value) uiStore.navigationMode = RailMode.SOCIAL;
   getPromotedChat();
-  if (route.params.tab) setTabString(<string>route.params.tab);
 });
 </script>
 

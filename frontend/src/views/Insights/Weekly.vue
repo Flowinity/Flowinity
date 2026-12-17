@@ -118,8 +118,8 @@
           <InsightsStatsCard
             :count="report?.data.messages.average.now ?? 0"
             :difference="
-              report?.data.messages.average.now -
-                report.data.messages.average.previous ?? 0
+              (report?.data.messages.average.now ?? 0) -
+              (report?.data.messages.average.previous ?? 0)
             "
             :last="report?.data.messages.average.previous ?? 0"
             class="mt-4"

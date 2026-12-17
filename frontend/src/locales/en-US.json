@@ -5,7 +5,7 @@
       "settings": "Settings",
       "gallery": "My Files",
       "collections": "Collections",
-      "autoCollects": "AutoCollects",
+      "autoCollects": "Automations",
       "workspaces": "Workspaces",
       "communications": "Communications",
       "mail": "Mail",
@@ -47,7 +47,116 @@
     }
   },
   "dashboard": {
-    "announcements": "Announcements"
+    "announcements": "Announcements",
+    "title": "Dashboard",
+    "progressive": {
+      "greetingMorning": "Good morning",
+      "greetingAfternoon": "Good afternoon",
+      "greetingEvening": "Good evening",
+      "customize": "Customize",
+      "done": "Done",
+      "reset": "Reset",
+      "retry": "Retry",
+      "addWidget": "Add widget",
+      "addWidgetTitle": "Add Widget",
+      "allWidgetsAdded": "All available widgets are already on your dashboard.",
+      "emptyTitle": "Your dashboard has no widgets",
+      "emptyDescription": "Add widgets or restore the default layout to get started.",
+      "restoreDefaults": "Restore defaults",
+      "compactWidth": "Compact width",
+      "wideWidth": "Wide width",
+      "moveEarlier": "Move earlier",
+      "moveLater": "Move later",
+      "removeWidget": "Remove widget",
+      "viewAll": "View all",
+      "allFiles": "All files",
+      "allCollections": "All collections",
+      "open": "Open",
+      "widgets": {
+        "quick": {
+          "name": "Quick Access",
+          "description": "Jump to files, collections, chats, or drop files to upload.",
+          "upload": "Upload",
+          "myFiles": "My Files",
+          "starred": "Starred",
+          "collections": "Collections",
+          "socialHub": "Social Hub",
+          "workspaces": "Workspaces"
+        },
+        "weather": {
+          "unavailable": "Weather unavailable",
+          "feelsLike": "Feels like",
+          "humidity": "Humidity",
+          "wind": "Wind"
+        },
+        "storage": {
+          "name": "Storage",
+          "description": "Check your available space and largest files.",
+          "largest": "Largest files",
+          "used": "used",
+          "free": "free",
+          "standardPlan": "Standard",
+          "manageFiles": "Manage files",
+          "upgrade": "Upgrade"
+        },
+        "recents": {
+          "name": "Recent Uploads",
+          "description": "Latest files uploaded to your personal gallery.",
+          "empty": "No recent uploads yet.",
+          "error": "Couldn't load recent uploads.",
+          "copyError": "Couldn't copy the link.",
+          "uploadFirst": "Upload your first file",
+          "copyLink": "Copy link"
+        },
+        "news": {
+          "name": "News",
+          "description": "Latest Flowinity news or instance announcements.",
+          "empty": "No news yet.",
+          "readMore": "Read more"
+        },
+        "collections": {
+          "name": "Collections",
+          "description": "Browse your collections.",
+          "empty": "No collections yet.",
+          "browse": "Browse collections",
+          "itemCount": "0 items | {count} item | {count} items"
+        },
+        "activity": {
+          "name": "Quick View",
+          "description": "Messages, notifications, friends and weather.",
+          "unreadMessages": "Unread Messages",
+          "notifications": "Notifications",
+          "friendRequests": "Friend Requests",
+          "friends": "Friends"
+        },
+        "communications": {
+          "name": "Recent Chats",
+          "description": "Jump back into your latest conversations and DMs.",
+          "empty": "No recent chats yet.",
+          "error": "Couldn't load recent chats.",
+          "openSocial": "Open Social Hub",
+          "unread": "{count} unread",
+          "draft": "Draft",
+          "direct": "Direct message",
+          "members": "{count} members · {online} online"
+        },
+        "workspaces": {
+          "name": "Workspaces",
+          "description": "Jump back into your recent collaborative notes.",
+          "empty": "No recent notes or workspaces.",
+          "openWorkspaces": "Open Workspaces",
+          "noteFallback": "Note #{id}"
+        },
+        "graph": {
+          "name": "Activity Graph",
+          "description": "Global upload, message, and pulse activity trends."
+        },
+        "stats": {
+          "name": "Instance Statistics",
+          "description": "Overview of uploads, users, collections, and chats."
+        }
+      }
+    }
   },
   "stats": {
     "collections": "Collections",
@@ -70,6 +179,8 @@
     "notFound": "The page you are looking for does not exist."
   },
   "gallery": {
+    "loadFailed": "Couldn't load files.",
+    "resetOptions": "Reset sort and filters",
     "totalPages": "Total Pages: {count}",
     "totalItems": "Total Items: {count}",
     "randomAttachment": "Random Attachment",
@@ -126,7 +237,7 @@
       "description": "Try changing your search query or filters."
     },
     "upToDate": {
-      "title": "Your AutoCollects are up to date!",
+      "title": "You are up to date!",
       "description": "You have no new approvals. You will be redirected momentarily."
     }
   },
@@ -374,6 +485,7 @@
     }
   },
   "generic": {
+    "retry": "Retry",
     "cache": "Cache",
     "cancel": "Cancel",
     "close": "Close",
@@ -463,8 +575,8 @@
       "title": "Features",
       "subtitle": "Please select the features you'd like to enable on your Flowinity instance.\nThe core features like Gallery are always enabled.",
       "autoCollects": {
-        "title": "AutoCollects",
-        "description": "Automatically add uploaded items by rules into Flowinity Collections."
+        "title": "Automations",
+        "description": "Automatically add uploaded items by rules into Flowinity Collections, and more."
       },
       "collections": {
         "title": "Collections",
@@ -558,6 +670,7 @@
     }
   },
   "chats": {
+    "loadFailed": "Couldn't load this conversation.",
     "start": {
       "dm": "You have sent no messages to {username} yet.",
       "group": "There are no messages in {name} yet."
@@ -768,7 +881,7 @@
         "subtitle": "See who you talk to in Flowinity Communications!"
       },
       "autoCollects": {
-        "title": "AutoCollects per hour",
+        "title": "Automations per hour",
         "subtitle": "See when you AutoCollect the most!"
       },
       "collections": {
@@ -811,7 +924,7 @@
   },
   "autoCollects": {
     "configure": {
-      "title": "Configure AutoCollects",
+      "title": "Configure Automations",
       "rules": "My Rules",
       "requireApproval": "Require approval before adding to collection",
       "add": "Add to collection",
@@ -831,7 +944,7 @@
     },
     "home": {
       "title": "You have no pending approvals!",
-      "subtitle": "You can configure AutoCollects with the button in the top right-hand corner."
+      "subtitle": "You can configure Automations with the button in the top right-hand corner."
     },
     "item": {
       "approve": "Approve",

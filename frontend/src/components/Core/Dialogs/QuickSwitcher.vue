@@ -10,68 +10,72 @@
           v-model="content"
           label="QuickSwitcher"
           autofocus
-          @keydown.down.stop="
+          @keydown.down.prevent.stop="
             selected >= results.length - 1 ? (selected = 0) : selected++
           "
-          @keydown.up.stop="
-            selected <= 0 ? (selected = results.length - 1) : selected--
+          @keydown.up.prevent.stop="
+            selected <= 0
+              ? (selected = Math.max(0, results.length - 1))
+              : selected--
           "
-          @keydown.enter.prevent.stop="navigate"
+          @keydown.enter.prevent.stop="navigate(selected)"
           ref="quickInput"
           class="mb-n4"
         />
-        <small
-          class="text-blue cursor-pointer"
+        <button
+          type="button"
+          :aria-expanded="showTips"
+          class="text-primary cursor-pointer"
           style="font-size: 9pt; opacity: 0.9"
           @click="showTips = !showTips"
         >
           {{ showTips ? "Hide" : "Show" }} help
-        </small>
+        </button>
       </v-card>
       <div key="cards">
         <v-card
           v-for="(result, index) in results"
-          :key="result.id"
-          class="mt-2"
+          :key="result.id ?? result.path"
+          tag="button"
+          type="button"
+          class="d-flex align-center mt-2 py-2 px-4 w-full text-left"
+          @focus="selected = index"
+          @click="navigate(index)"
+          :color="
+            selected === index
+              ? dark
+                ? amoled
+                  ? 'toolbar'
+                  : ''
+                : '#d6d6d6'
+              : 'dark'
+          "
+          @mouseenter="selected = index"
         >
-          <a @click.prevent :href="result.path" class="fill-white">
-            <v-card
-              padding
-              class="d-flex align-center py-2 px-4"
-              @click="
-                $router.push(result.path);
-                $emit('update:modelValue', false);
-              "
-              :color="
-                selected === index
-                  ? dark
-                    ? amoled
-                      ? 'toolbar'
-                      : ''
-                    : '#d6d6d6'
-                  : 'dark'
-              "
-              @mouseover="selected = index"
-            >
-              <component
-                v-if="result.icon"
-                :is="result.icon"
-                style="width: 40px"
-                class="mr-4"
-              />
-              <div>
-                <p class="text-grey" v-if="result.subtitle">
-                  {{ result.subtitle }}
-                </p>
-                <span>
-                  {{ result.name }}
-                  <span v-if="result.rawName" class="text-grey">
-                    ({{ result.rawName }})
-                  </span>
-                </span>
-              </div>
-            </v-card>
-          </a>
+          <component
+            v-if="result.icon"
+            :is="result.icon"
+            style="width: 40px"
+            class="mr-4 shrink-0"
+          />
+          <div class="min-w-0">
+            <p class="text-grey truncate" v-if="result.subtitle">
+              {{ result.subtitle }}
+            </p>
+            <span class="block truncate">
+              {{ result.name }}
+              <span v-if="result.rawName" class="text-grey">
+                ({{ result.rawName }})
+              </span>
+            </span>
+          </div>
+        </v-card>
+        <v-card
+          v-if="!results.length"
+          role="status"
+          class="mt-2 text-center text-medium-emphasis text-sm py-3"
+        >
+          {{ $t("gallery.noResults.title") }}
         </v-card>
       </div>
       <v-card key="tips" class="mt-2 py-4 px-4" v-if="showTips">
@@ -128,20 +132,9 @@
 
 <script setup lang="ts">
 import { useAppStore } from "@/store/app.store";
-import {
-  computed,
-  ComputedRef,
-  h,
-  markRaw,
-  onMounted,
-  Ref,
-  ref,
-  watch
-} from "vue";
+import { computed, h, markRaw, Ref, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useChatStore } from "@/store/chat.store";
-import { Chat } from "@/gql/graphql";
-import functions from "@/plugins/functions";
 import { useCollectionsStore } from "@/store/collections.store";
 import UserAvatar from "@/components/Users/UserAvatar.vue";
 import { VIcon, VTextField } from "vuetify/components";
@@ -149,8 +142,9 @@ import { useUserStore } from "@/store/user.store";
 import { useWorkspacesStore } from "@/store/workspaces.store";
 import { useTheme } from "vuetify";
 import {
-  NavigationOption,
-  useProgressiveUIStore
+  RailMode,
+  useProgressiveUIStore,
+  type NavigationOption
 } from "@/store/progressive.store";
 import { RiCollageLine } from "@remixicon/vue";
 
@@ -159,6 +153,7 @@ const props = defineProps({
   modelValue: Boolean
 });
 const appStore = useAppStore();
+const route = useRoute();
 const content = ref("");
 const emit = defineEmits(["update:modelValue"]);
 const chatStore = useChatStore();
@@ -170,8 +165,8 @@ const quickInput = ref<InstanceType<typeof VTextField>>(null);
 const showTips = ref(localStorage.getItem("quickSwitcherTips") !== "false");
 const theme = useTheme();
 
-const dark = computed(() => theme.current.value.dark);
 const amoled = computed(() => theme.name.value === "amoled");
+const dark = computed(() => theme.current.value.dark);
 
 interface HistoryItem {
   path: string;
@@ -182,33 +177,23 @@ const history: Ref<HistoryItem[]> = ref(
   JSON.parse(localStorage.getItem("quickSwitcherHistory") || "[]")
 );
 
-const flattenedOptions: ComputedRef<any> = computed(() => {
-  return Object.values(uiStore.lookupNav).reduce(
-    (acc: NavigationOption[], val: NavigationOption) => {
-      if (val.path.startsWith("/communications")) return acc;
-      return [
-        ...acc,
-        {
-          name: val.name,
-          path: val.path,
-          id: val.id,
-          subtitle: val.parentPath
-            ? uiStore.navigation.railOptions.find(
-                (rail) => rail.id === val.rail?.id
-              )?.name || uiStore.lookupNav[val.parentPath]?.name
-            : val.rail?.name,
-          icon: val.icon
-        }
-      ];
-    },
-    []
-  );
-});
+const flattenedOptions = computed(() =>
+  Object.values<NavigationOption>(uiStore.lookupNav)
+    .filter((item) => !item.path.startsWith("/communications"))
+    .map((item) => ({
+      name: item.name,
+      path: item.path,
+      subtitle: uiStore.lookupNav[item.parentPath]?.name || item.rail?.name,
+      icon: item.icon
+    }))
+);
 
-const options = computed(() => {
+const options = computed<SwitcherResult[]>(() => {
+  const counts = new Map(history.value.map((item) => [item.path, item.count]));
   return [
     ...flattenedOptions.value,
     ...chatStore.chats
+      .filter((chat) => chat.association)
       .map((chat) => {
         return {
           name: chatStore.chatName(chat),
@@ -234,10 +219,9 @@ const options = computed(() => {
         };
       })
       .sort((a, b) => {
-        return a.subtitle === "Direct Message" ? -1 : 1;
+        return Number(b.shortCode === "@") - Number(a.shortCode === "@");
       }),
     ...collectionStore.persistent.map((collection) => {
-      console.log(`${appStore.domain}${collection.avatar}`);
       return {
         name: collection.name,
         path: `/collections/${collection.id}`,
@@ -275,82 +259,62 @@ const options = computed(() => {
       };
     })
   ].sort((a, b) => {
-    const aCount = history.value.find((item) => item.path === a.path)?.count;
-    const bCount = history.value.find((item) => item.path === b.path)?.count;
-    return (bCount || 0) - (aCount || 0);
+    return (counts.get(b.path) || 0) - (counts.get(a.path) || 0);
   });
 });
 
-const results = computed(() => {
-  const searchString = content.value.toLowerCase();
-  const allOptions = [
-    ...(!searchString.length
-      ? [
-          {
-            icon: markRaw(
-              h(VIcon, {
-                size: 25,
-                icon: "mdi-arrow-left",
-                color: dark.value ? "white" : "black"
-              })
-            ),
+interface SwitcherResult {
+  name: string;
+  path: string;
+  icon: NavigationOption["icon"];
+  subtitle?: string;
+  rawName?: string;
+  shortCode?: string;
+  workspaceId?: number;
+  id?: string | number;
+}
 
-            name: "Go back",
-            path: appStore.lastRoute,
-            rail: -1,
-            subtitle: appStore.lastRoute,
-            id: -1
-          }
-        ]
-      : []),
-    ...options.value
-  ];
-
-  if (!searchString) {
-    return allOptions.slice(0, 5);
+const results = computed<SwitcherResult[]>(() => {
+  if (!props.modelValue) return [];
+  const query = content.value.trim().toLowerCase();
+  const matches: SwitcherResult[] = [];
+  if (!query && appStore.lastRoute && appStore.lastRoute !== route.path) {
+    matches.push({
+      icon: markRaw(
+        h(VIcon, {
+          size: 25,
+          icon: "mdi-arrow-left",
+          color: dark.value ? "white" : "black"
+        })
+      ),
+      name: "Go back",
+      path: appStore.lastRoute,
+      subtitle: appStore.lastRoute,
+      id: -1
+    });
   }
-
-  return allOptions
-    .filter(
-      // if starts with shortcode, only match the first character and then after the shortcode match the rest
-      (option) => {
-        const shortCode = content.value[0];
-        if ([`@`, `#`, `&`, `!`].includes(shortCode)) {
-          return (
-            option.shortCode === shortCode &&
-            (option.name.toLowerCase().includes(searchString.slice(1)) ||
-              option.rawName?.toLowerCase().includes(searchString.slice(1)) ||
-              option.subtitle.toLowerCase().includes(searchString.slice(1)))
-          );
-        }
-        return (
-          option.name.toLowerCase().includes(searchString) ||
-          option.rawName?.toLowerCase().includes(searchString)
-        );
-      }
+  const prefix = ["@", "#", "&", "!"].includes(query[0]) ? query[0] : "";
+  const term = query.slice(prefix.length).trim();
+  for (const item of options.value) {
+    if (prefix && item.shortCode !== prefix) continue;
+    if (!query && item.path === matches[0]?.path) continue;
+    if (
+      term &&
+      !item.name?.toLowerCase().includes(term) &&
+      !item.rawName?.toLowerCase().includes(term) &&
+      !(prefix && item.subtitle?.toLowerCase().includes(term))
     )
-    .slice(0, 5);
+      continue;
+    matches.push(item);
+    if (matches.length === 5) break;
+  }
+  return matches;
 });
-
-const route = useRoute();
 
 watch(
   () => route.path,
   (_, val) => {
     appStore.lastRoute = val;
-  }
-);
-
-watch(
-  () => uiStore.currentNavItem,
-  (_, val) => {
-    if (val?.item?.path && val?.item?._rail !== -1) {
-      uiStore.lastRailRoutes[val.item._rail] = val?.item?.path;
-      localStorage.setItem(
-        "lastRailRoutes",
-        JSON.stringify(uiStore.lastRailRoutes)
-      );
-    }
   }
 );
 
@@ -370,17 +334,20 @@ watch(
 );
 
 const router = useRouter();
-function navigate() {
-  const nav = results.value[selected.value];
+function navigate(index: number) {
+  const nav = results.value[index];
   if (!nav) return;
   emit("update:modelValue", false);
   if (nav.workspaceId) {
     workspaceStore.selectWorkspace(nav.workspaceId);
     appStore.railMode = "workspaces";
     appStore.workspaceDrawer = true;
+    uiStore.navigationMode = RailMode.WORKSPACES;
+    router.push("/workspaces");
   } else if (nav.path) {
     router.push(nav.path);
   }
+  if (!nav.path || nav.id === -1) return;
   history.value = [
     ...history.value.filter((item) => item.path !== nav.path),
     {
@@ -388,27 +355,21 @@ function navigate() {
       count:
         (history.value.find((item) => item.path === nav.path)?.count || 0) + 1
     }
-  ];
+  ]
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 25);
 }
 
 watch(
   () => history.value,
   () => {
     // max store of 25 by weight
-    localStorage.setItem(
-      "quickSwitcherHistory",
-      JSON.stringify(
-        history.value.sort((a, b) => b.count - a.count).slice(0, 25)
-      )
-    );
+    localStorage.setItem("quickSwitcherHistory", JSON.stringify(history.value));
   }
 );
 
 function onUnhandledKeydown(e) {
-  if (!quickInput.value) {
-    console.log("QuickSwitcher event listener listening but it's not mounted!");
-    return;
-  }
+  if (!quickInput.value || e.key.length !== 1 || e.key === " ") return;
   if (
     e.target.tagName !== "INPUT" &&
     e.target.tagName !== "TEXTAREA" &&
@@ -427,13 +388,14 @@ function onUnhandledKeydown(e) {
 
 watch(
   () => props.modelValue,
-  (val) => {
-    if (val) {
-      document.addEventListener("keydown", onUnhandledKeydown);
-    } else {
-      document.removeEventListener("keydown", onUnhandledKeydown);
-    }
-  }
+  (val, _, onCleanup) => {
+    if (!val) return;
+    document.addEventListener("keydown", onUnhandledKeydown);
+    onCleanup(() =>
+      document.removeEventListener("keydown", onUnhandledKeydown)
+    );
+  },
+  { immediate: true }
 );
 
 watch(

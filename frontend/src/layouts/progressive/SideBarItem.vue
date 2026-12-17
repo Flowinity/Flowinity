@@ -5,7 +5,7 @@ import {
   useProgressiveUIStore
 } from "@/store/progressive.store";
 import { computed, onMounted, ref, useAttrs, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRouter } from "vue-router";
 import { useAppStore } from "@/store/app.store";
 import { useDisplay } from "vuetify";
 import { useExperimentsStore } from "@/store/experiments.store";
@@ -34,14 +34,13 @@ const props = defineProps({
 
 const appStore = useAppStore();
 const router = useRouter();
-const route = useRoute();
 const attrs = useAttrs();
 const display = useDisplay();
 const uiStore = useProgressiveUIStore();
 const experimentsStore = useExperimentsStore();
 
 const selected = computed(() => {
-  return props.selected || route?.path === (props.item?.path || props.to);
+  return props.selected || uiStore.currentNavPath === (props.item?.path || props.to);
 });
 
 const tutorialTipActive = computed(() => {

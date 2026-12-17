@@ -2,8 +2,13 @@
   <v-row>
     <v-col v-if="supports.search">
       <GalleryTextField
-        v-model="search"
-        @update:model-value="$emit('update:search', search)"
+        :model-value="search"
+        :advanced="!!supports.sort"
+        :allow-user="!personal"
+        @update:model-value="
+          search = $event;
+          $emit('update:search', $event);
+        "
         @submit="$emit('refreshGallery')"
       />
     </v-col>
@@ -16,6 +21,12 @@
         item-value="internalName"
       >
         <template #no-data>
+          <v-list-item v-if="hasChanges" @click="resetOptions">
+            <template #prepend>
+              <RiRestartLine size="20" class="mr-3" aria-hidden="true" />
+            </template>
+            {{ $t("gallery.resetOptions") }}
+          </v-list-item>
           <overline position="start">
             {{ $t("generic.sortDirection") }}
           </overline>
@@ -51,7 +62,7 @@
           <template v-if="supports.filter">
             <overline position="start">{{ $t("generic.filter") }}</overline>
             <v-list-item
-              v-for="item in types"
+              v-for="item in availableFilters"
               :key="item.internalName"
               :active="filter.includes(item.internalName)"
               @click="
@@ -67,11 +78,10 @@
           </template>
         </template>
         <template #selection>
-          {{
-            $t("generic.option", {
-              count: filter.length
-            })
-          }}
+          <span class="truncate">{{ sortLabel }} · {{ orderLabel }}</span>
+          <v-chip v-if="activeFilters.length" class="ml-2" size="x-small">
+            {{ activeFilters.length }}
+          </v-chip>
         </template>
       </v-select>
     </v-col>
@@ -90,13 +100,15 @@
 
 <script lang="ts">
 import { defineComponent } from "vue";
+import { RiRestartLine } from "@remixicon/vue";
 import { GalleryFilter, GalleryOrder, GallerySort } from "@/gql/graphql";
 import GalleryTextField from "@/components/Gallery/GalleryTextField.vue";
 import Overline from "@/components/Core/Typography/Overline.vue";
 
 export default defineComponent({
-  components: { Overline, GalleryTextField },
+  components: { Overline, GalleryTextField, RiRestartLine },
   props: {
+    personal: Boolean,
     supports: {
       type: Object,
       required: false,
@@ -226,8 +238,46 @@ export default defineComponent({
     };
   },
   computed: {
-    GalleryFilter() {
-      return GalleryFilter;
+    sortLabel() {
+      return this.sortTypes.find((item) => item.internalName === this.sort)
+        ?.name;
+    },
+    orderLabel() {
+      return this.orderTypes.find((item) => item.internalName === this.order)
+        ?.name;
+    },
+    availableFilters() {
+      return this.types.filter(
+        (item) =>
+          !this.personal ||
+          ![GalleryFilter.Shared, GalleryFilter.Owned].includes(
+            item.internalName
+          )
+      );
+    },
+    activeFilters() {
+      return this.filter.filter(
+        (value) => value !== GalleryFilter.IncludeMetadata
+      );
+    },
+    hasChanges() {
+      return (
+        this.sort !== GallerySort.CreatedAt ||
+        this.order !== GalleryOrder.Desc ||
+        this.activeFilters.length > 0 ||
+        !this.filter.includes(GalleryFilter.IncludeMetadata)
+      );
+    }
+  },
+  methods: {
+    resetOptions() {
+      this.filter = [GalleryFilter.IncludeMetadata];
+      this.sort = GallerySort.CreatedAt;
+      this.order = GalleryOrder.Desc;
+      this.$emit("update:filter", this.filter);
+      this.$emit("update:sort", this.sort);
+      this.$emit("update:order", this.order);
+      this.$emit("refreshGallery");
     }
   }
 });

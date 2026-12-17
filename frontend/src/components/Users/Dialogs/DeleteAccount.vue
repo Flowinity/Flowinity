@@ -68,11 +68,11 @@
                 item-title="user.username"
                 item-value="user.id"
               >
-                <template #item="{ item: { raw }, props }">
+                <template #item="{ item, props }">
                   <v-list-item v-bind="props">
                     <template #prepend>
                       <user-avatar
-                        :user="raw?.user"
+                        :user="item?.user"
                         size="24"
                         style="margin-right: 10px"
                       />

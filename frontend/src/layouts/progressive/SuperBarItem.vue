@@ -20,6 +20,10 @@ const {
 } = useShimmer();
 
 const experimentsStore = useExperimentsStore();
+function activate(event: KeyboardEvent) {
+  if (!props.disabled && !event.repeat)
+    (event.currentTarget as HTMLElement).click();
+}
 </script>
 
 <template>
@@ -36,20 +40,12 @@ const experimentsStore = useExperimentsStore();
         !experimentsStore.experiments.DISABLE_ANIMATIONS
     }"
     style="width: 40px; height: 40px"
-    tabindex="0"
-    @keydown.enter="
-      //@ts-ignore
-      props.disabled ? () => {} : $event.target?.click()
-    "
-    @keydown.space="
-      props.disabled
-        ? () => {}
-        : () => {
-            $event.preventDefault();
-            //@ts-ignore
-            $event.target?.click();
-          }
-    "
+    role="button"
+    :aria-disabled="props.disabled"
+    :aria-pressed="props.selected"
+    :tabindex="props.disabled ? -1 : 0"
+    @keydown.enter.prevent.self="activate"
+    @keydown.space.prevent.self="activate"
     @mousemove="handleMouseMove"
     @mouseenter="handleMouseEnter"
     @mouseleave="handleMouseLeave"
@@ -78,3 +74,10 @@ const experimentsStore = useExperimentsStore();
     <slot />
   </div>
 </template>
+
+<style scoped>
+.super-bar-item:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 2px;
+}
+</style>

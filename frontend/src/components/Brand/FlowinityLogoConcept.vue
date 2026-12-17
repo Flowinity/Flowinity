@@ -1,7 +1,7 @@
 <template>
   <svg
     viewBox="0 0 404 458"
-    :fill="internalColor"
+    :fill="String(internalColor)"
     xmlns="http://www.w3.org/2000/svg"
   >
     <path

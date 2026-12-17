@@ -1,9 +1,12 @@
 import { defineStore } from "pinia";
-import { computed, ref } from "vue";
+import { computed, ref, type ComputedRef, type Ref } from "vue";
 import { Message } from "@/gql/graphql";
 import { useChatStore } from "@/store/chat.store";
 
-export const useMessagesStore = defineStore("messages", () => {
+function setupMessages(): {
+  messages: Ref<Record<number, Message[]>>;
+  currentMessages: ComputedRef<Message[] | undefined>;
+} {
   const messages = ref<Record<number, Message[]>>({});
   const chatStore = useChatStore();
 
@@ -15,4 +18,6 @@ export const useMessagesStore = defineStore("messages", () => {
     messages,
     currentMessages
   };
-});
+}
+
+export const useMessagesStore = defineStore("messages", setupMessages);

@@ -32,6 +32,12 @@ const params: Params = {
   distance,
   parentEl: null,
   emit() {
+    if (
+      !infiniteLoading.value ||
+      state.value === "loading" ||
+      state.value === "complete"
+    )
+      return;
     if (props.standalone) {
       const parentEl = params.parentEl || document.documentElement;
       prevHeight = parentEl.scrollHeight;
@@ -57,6 +63,7 @@ const stateHandler: StateHandler = {
   async loaded() {
     state.value = "loaded";
     await nextTick();
+    if (!infiniteLoading.value) return;
     if (!props.standalone) {
       const message = document.getElementById(`message-id-${prevMessage}`);
       if (message) {
@@ -66,7 +73,11 @@ const stateHandler: StateHandler = {
       const parentEl = params.parentEl || document.documentElement;
       if (top) parentEl.scrollTop = parentEl.scrollHeight - prevHeight;
     }
-    if (isVisible(infiniteLoading.value!, params.parentEl)) params.emit();
+    if (
+      state.value === "loaded" &&
+      isVisible(infiniteLoading.value, params.parentEl)
+    )
+      params.emit();
   },
   complete() {
     state.value = "complete";
@@ -79,12 +90,13 @@ const stateHandler: StateHandler = {
 
 watch(identifier, () => {
   observer?.disconnect();
-  observer = startObserver(params);
+  state.value = "";
+  if (infiniteLoading.value) observer = startObserver(params);
 });
 
 onMounted(async () => {
   params.parentEl = await getParentEl(target!);
-  observer = startObserver(params);
+  if (infiniteLoading.value && !observer) observer = startObserver(params);
 });
 
 onUnmounted(() => {

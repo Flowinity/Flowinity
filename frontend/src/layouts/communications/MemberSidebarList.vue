@@ -193,6 +193,7 @@
         <GalleryTextField
           v-model="$chat.search.query"
           :autofocus="true"
+          :advanced="false"
           @submit="$chat.doSearch(sort)"
         />
         <div class="float-right">
@@ -214,13 +215,7 @@
           :message="message"
           :search="true"
           class="pointer"
-          @click="
-            handleJump(
-              message.id,
-              $chat.chats?.find((chat) => chat.id === message.chatId)
-                ?.association.id || 0
-            )
-          "
+          @click="$chat.jumpToMessage(message.id, chatId)"
         />
       </ol>
       <Paginate
@@ -228,7 +223,7 @@
         :max-visible="5"
         :total-pages="$chat.search.results.pager.totalPages"
         class="mb-2"
-        @update:model-value="$chat.doSearch(sort)"
+        @update:model-value="$chat.doSearch(sort, $event)"
       />
     </template>
   </template>
@@ -384,13 +379,6 @@ export default defineComponent({
     }
   },
   methods: {
-    async handleJump(messageId: number, associationId: number) {
-      if (this.chatId !== associationId) {
-        this.$router.push(`/communications/${associationId}`);
-        await this.$chat.setChat(associationId);
-      }
-      await this.$chat.jumpToMessage(messageId);
-    },
     context(e: any, item: any) {
       e.preventDefault();
       this.contextMenu.item = item;

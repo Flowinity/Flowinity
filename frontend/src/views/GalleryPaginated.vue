@@ -11,7 +11,8 @@
         }
       "
       :types="filterTypes"
-      @refreshGallery="getGallery()"
+      @refresh-gallery="applyOptions"
+      :personal="type === GalleryType.Personal"
       @update:show="show = $event"
       v-model:search="show.search"
       @update:filter="
@@ -31,7 +32,19 @@
         page = 1;
       "
     />
-    <GalleryCore
+    <div v-if="loadFailed" role="alert" class="text-center py-10">
+      <p class="text-medium-emphasis">{{ $t("gallery.loadFailed") }}</p>
+      <tpu-btn class="mt-3" variant="tonal" @click="getGallery()">
+        {{ $t("generic.retry") }}
+      </tpu-btn>
+    </div>
+    <component
+      v-else
+      :is="
+        $experiments.experiments.GALLERY_INFINITE_SCROLL
+          ? 'GalleryCoreInfinite'
+          : 'GalleryCore'
+      "
       :items="gallery"
       :page="page"
       :loading="loading"
@@ -58,12 +71,13 @@
       <template v-for="(_, name) in $slots" v-slot:[name]="slotData">
         <slot :name="name" v-bind="slotData" />
       </template>
-    </GalleryCore>
+    </component>
   </v-container>
 </template>
 
 <script lang="ts">
 import { defineComponent } from "vue";
+import GalleryCoreInfinite from "@/components/Gallery/GalleryCoreInfinite.vue";
 import GalleryCore from "@/components/Gallery/GalleryCore.vue";
 import { CollectionCache } from "@/types/collection";
 import GalleryNavigation from "@/components/Gallery/GalleryNavigation.vue";
@@ -90,7 +104,7 @@ import { UploadsSubscription } from "@/graphql/gallery/subscriptions/createUploa
 import { UpdateUploadsSubscription } from "@/graphql/gallery/subscriptions/updateUploads.graphql";
 
 export default defineComponent({
-  components: { GalleryNavigation, GalleryCore },
+  components: { GalleryNavigation, GalleryCore, GalleryCoreInfinite },
   props: ["path", "type", "name", "random", "supports", "id", "filterTypes"],
   provide() {
     return {
@@ -110,6 +124,9 @@ export default defineComponent({
         | undefined,
       page: 1,
       loading: true,
+      requestVersion: 0,
+      loadFailed: false,
+      GalleryType,
       show: {
         search: "",
         metadata: true,
@@ -171,7 +188,7 @@ export default defineComponent({
         (i: Upload) => i.id === item.id
       );
       if (index === -1) return;
-      this.gallery.items[index] = <Upload>{
+      this.gallery.items[index] = {
         ...this.gallery.items[index],
         collections: this.gallery.items[index]?.collections.filter(
           (c: any) => c.id !== collection.id
@@ -194,53 +211,76 @@ export default defineComponent({
       if (index === -1) return;
       this.gallery.items[index] = {
         ...this.gallery.items[index],
-        collections: [...this.gallery.items[index]?.collections, collection]
+        collections: [...(this.gallery.items[index].collections ?? []), collection]
       };
     },
+    applyOptions() {
+      this.page = 1;
+      if (Number(this.$route.params.page) > 1) {
+        this.$router.replace({
+          name: this.$route.name,
+          params: { ...this.$route.params, page: "1" },
+          query: this.$route.query
+        });
+      } else {
+        this.getGallery();
+      }
+    },
     async getGallery() {
+      const version = ++this.requestVersion;
+      this.loadFailed = false;
       this.loading = true;
       if (this.$experiments.experiments.PROGRESSIVE_UI) {
         this.$app.componentLoading = true;
       }
-      const searchMode: SearchModeInput[] = [];
-      let offset = 0;
-      for (const [key, value] of Object.entries(this.types)) {
-        if (!this.show.search) break;
-        if (this.show.search.startsWith(value)) {
-          searchMode.push({
-            mode: key as GallerySearchMode,
-            value: this.show.search?.split(value)?.[1].split(" ")?.[0] || ""
-          });
-          //@ts-ignore
-          offset = value.length + searchMode[0].value.length + 1;
+      const query = this.show.search.trim();
+      const advanced: SearchModeInput[] = [];
+      let search = query;
+      for (const [mode, prefix] of Object.entries<string>(this.types)) {
+        if (!query.startsWith(prefix)) continue;
+        const [value, ...rest] = query.slice(prefix.length).split(/\s+/);
+        if (value) {
+          advanced.push({ mode: mode as GallerySearchMode, value });
+          search = rest.join(" ");
+        }
+        break;
+      }
+      const input: GalleryInput = {
+        page: this.page,
+        filters: [...this.show.selected],
+        search,
+        sort: this.show.sort,
+        type: this.type,
+        order: this.show.order,
+        collectionId: typeof this.rid === "number" ? this.rid : undefined,
+        shareLink: typeof this.rid === "string" ? this.rid : undefined,
+        advanced
+      };
+      try {
+        const {
+          data: { gallery }
+        } = await this.$apollo.query({
+          query: GalleryQuery,
+          fetchPolicy: "network-only",
+          variables: { input }
+        });
+        if (version !== this.requestVersion) return;
+        this.show.searched =
+          !!query ||
+          input.filters.some(
+            (filter) => filter !== GalleryFilter.IncludeMetadata
+          );
+        this.gallery = gallery;
+        return gallery;
+      } catch (error) {
+        if (version === this.requestVersion) this.loadFailed = true;
+      } finally {
+        if (version === this.requestVersion) {
+          this.loading = false;
+          if (this.$experiments.experiments.PROGRESSIVE_UI)
+            this.$app.componentLoading = false;
         }
       }
-      const {
-        data: { gallery }
-      } = await this.$apollo.query({
-        query: GalleryQuery,
-        fetchPolicy: "network-only",
-        variables: {
-          input: {
-            page: this.page,
-            filters: this.show.selected,
-            search: this.show.search.slice(offset),
-            sort: this.show.sort,
-            type: this.type,
-            order: this.show.order,
-            collectionId: typeof this.rid === "number" ? this.rid : undefined,
-            shareLink: typeof this.rid === "string" ? this.rid : undefined,
-            advanced: searchMode
-          }
-        } as GalleryInput
-      });
-      this.show.searched = !!this.show.search.length;
-      this.gallery = gallery;
-      this.loading = false;
-      if (this.$experiments.experiments.PROGRESSIVE_UI) {
-        this.$app.componentLoading = false;
-      }
-      return gallery;
     },
     socketRegister(
       uploads:
@@ -261,7 +301,7 @@ export default defineComponent({
     },
     init() {
       this.$app.title = this.name || "Gallery";
-      this.page = parseInt(<string>this.$route.params.page) || 1;
+      this.page = parseInt(this.$route.params.page as string) || 1;
       this.getGallery();
       this.generateSubscription();
     },
@@ -297,22 +337,47 @@ export default defineComponent({
   mounted() {
     this.init();
   },
-  unmounted() {
+  beforeUnmount() {
+    this.requestVersion++;
+    if (this.loading && this.$experiments.experiments.PROGRESSIVE_UI)
+      this.$app.componentLoading = false;
     this.createSubscription?.stop();
     this.updateSubscription?.stop();
   },
   watch: {
     "createSubscription.result"(val) {
-      if (this.page !== 1 || !val) return;
-      this.gallery.items = [val.onCreateUpload.upload, ...this.gallery.items];
+      const upload = val?.onCreateUpload?.upload;
+      if (
+        !upload ||
+        !this.gallery ||
+        this.page !== 1 ||
+        this.gallery.items.some((item) => item.id === upload.id)
+      )
+        return;
+      if (
+        this.show.searched ||
+        this.show.sort !== GallerySort.CreatedAt ||
+        this.show.order !== GalleryOrder.Desc
+      ) {
+        this.getGallery();
+        return;
+      }
+      this.gallery = {
+        ...this.gallery,
+        items: [upload, ...this.gallery.items],
+        pager: {
+          ...this.gallery.pager,
+          totalItems: this.gallery.pager.totalItems + 1
+        }
+      };
     },
     "updateSubscription.result"(val) {
-      if (!val) return;
+      if (!val || !this.gallery) return;
       for (const upload of val.onUpdateUploads) {
         const index = this.gallery.items.findIndex(
           (i: any) => i.id === upload.id
         );
-        if (index === -1) return;
+        if (index === -1) continue;
         this.gallery.items[index] = {
           ...this.gallery.items[index],
           ...upload

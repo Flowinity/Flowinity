@@ -7,11 +7,11 @@ import graphql from "@rollup/plugin-graphql";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import ViteVersion from "@flowinity/vite-version";
-import path from "path";
+import { fileURLToPath } from "node:url";
 import * as fs from "fs";
 
 const resolve = (file: string) => {
-  return path.resolve(__dirname, file);
+  return fileURLToPath(new URL(file, import.meta.url));
 };
 
 // https://vitejs.dev/config/
@@ -35,6 +35,7 @@ const config = {
     VitePWA({
       registerType: "autoUpdate",
       workbox: {
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         clientsClaim: true,
         skipWaiting: true,
         navigateFallbackDenylist: [

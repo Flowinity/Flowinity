@@ -227,7 +227,7 @@ export default defineComponent({
   },
   mounted() {
     this.getRules();
-    this.$app.title = "Configure AutoCollects";
+    this.$app.title = "Configure Automations";
     this.$ui.currentNavItem = {
       item: {
         name: "Settings",

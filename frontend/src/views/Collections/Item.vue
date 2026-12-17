@@ -81,7 +81,7 @@
           configure: collection.permissionsMetadata?.configure
         }
       }"
-      :path="`/collections/${this.$route.params.id}`"
+      :path="`/collections/${$route.params.id}`"
     >
       <template v-slot:custom-values="{ item }: any">
         <v-card-subtitle>Creator: {{ item?.user?.username }}</v-card-subtitle>

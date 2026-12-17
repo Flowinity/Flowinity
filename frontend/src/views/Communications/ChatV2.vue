@@ -98,7 +98,7 @@
     >
       <div id="sentinel-bottom" ref="sentinelBottom" />
       <infinite-loading
-        v-if="messages && $chat.loadNew"
+        v-if="ready && $chat.loadNew"
         :identifier="`${$chat.selectedChat?.id}-${$chat.loadNew}-bottom`"
         @infinite="$chat.loadHistory($event, ScrollPosition.Bottom)"
       >
@@ -148,15 +148,29 @@
         @jump-to-message="$chat.jumpToMessage($event, chatId)"
         @reply="replyId = $event.id"
       />
-      <v-skeleton-loader
-        v-for="index in 20"
-        v-if="!$chat.selectedChat?.messages?.length && $chat.loading"
-        :key="index"
-        type="list-item-avatar-three-line"
-        color="background no-border"
-      />
+      <div
+        v-if="active && $chat.loadFailed"
+        class="ma-auto text-center pa-4"
+        role="alert"
+      >
+        <p class="text-medium-emphasis">{{ $t("chats.loadFailed") }}</p>
+        <tpu-btn class="mt-3" variant="tonal" @click="$chat.setChat(chatId)">
+          {{ $t("generic.retry") }}
+        </tpu-btn>
+      </div>
+      <div
+        v-else-if="active && $chat.loading && !messages?.length"
+        role="status"
+        :aria-label="$t('chats.loading')"
+      >
+        <MessageSkeleton
+          v-for="index in 6"
+          :key="index"
+          :animate="!$experiments.experiments.DISABLE_ANIMATIONS"
+        />
+      </div>
       <infinite-loading
-        v-if="$messages.currentMessages"
+        v-if="ready"
         direction="top"
         :top="true"
         :identifier="`${$chat.selectedChat?.id}-${$chat.loadNew}`"
@@ -185,11 +199,11 @@
           </div>
         </template>
       </infinite-loading>
-      <div v-if="$chat.isReady" id="sentinel" ref="sentinel"></div>
+      <div v-if="ready" id="sentinel" ref="sentinel"></div>
     </div>
     <div class="input-container">
       <v-toolbar
-        v-if="$chat.loadNew || avoidAutoScroll"
+        v-if="ready && ($chat.loadNew || avoidAutoScroll)"
         class="pointer unselectable pl-2 force-bg dynamic-background"
         color="toolbar"
         height="25"
@@ -265,6 +279,7 @@
         :blocked="blocked"
         :editing="false"
         :active="active"
+        :inert="!ready"
         @emoji="
           message += $event;
           $nextTick(() => focusInput());
@@ -283,15 +298,11 @@ import { defineComponent } from "vue";
 import CommunicationsInput from "@/components/Communications/Input.vue";
 import { MessageSocket } from "@/types/messages";
 import MessageSkeleton from "@/components/Communications/MessageSkeleton.vue";
-import User from "@/views/User/User.vue";
 import UserAvatar from "@/components/Users/UserAvatar.vue";
 import { Typing } from "@/models/chat";
-import GalleryPreview from "@/components/Gallery/GalleryPreview.vue";
 import WorkspaceDeleteDialog from "@/components/Workspaces/Dialogs/Delete.vue";
-import MobileMenu from "@/components/Core/Dialogs/MobileMenu.vue";
 import MessageActionsList from "@/components/Communications/MessageActionsList.vue";
 import MessagePerf from "@/components/Communications/MessagePerf.vue";
-import UserCard from "@/components/Users/UserCard.vue";
 import InfiniteLoading from "@/components/Scroll/InfiniteScroll.vue";
 import "v3-infinite-loading/lib/style.css";
 import PromoNoContent from "@/components/Core/PromoNoContent.vue";
@@ -301,39 +312,19 @@ import { Platform } from "@/store/app.store";
 import { IpcChannels } from "@/electron-types/ipc";
 import functions from "@/plugins/functions";
 import { RailMode } from "@/store/progressive.store";
-import AccessibleTransition from "@/components/Core/AccessibleTransition.vue";
-import Pins from "@/components/Communications/Menus/Pins.vue";
-import {
-  RiPushpin2Line,
-  RiPushpinLine,
-  RiReplyLine,
-  RiSearchLine,
-  RiUserFill,
-  RiUserLine
-} from "@remixicon/vue";
+import { RiReplyLine } from "@remixicon/vue";
 
 export default defineComponent({
   components: {
     RiReplyLine,
-    RiUserFill,
-    RiUserLine,
-    RiSearchLine,
-    RiPushpin2Line,
-    RiPushpinLine,
-    Pins,
-    AccessibleTransition,
     ChatDevOptions,
     PromoNoContent,
     MessageActionsList,
-    MobileMenu,
     WorkspaceDeleteDialog,
-    GalleryPreview,
     UserAvatar,
-    User,
     MessageSkeleton,
     CommunicationsInput,
     MessagePerf,
-    UserCard,
     InfiniteLoading
   },
   props: {
@@ -395,7 +386,10 @@ export default defineComponent({
         (chat) => chat.association.id === this.chatId
       );
     },
-    messages() {
+    ready() {
+      return this.active && this.$chat.isReady === this.chatId;
+    },
+    messages(): Message[] | undefined {
       return this.$messages.messages[this.chatId];
     },
     name() {
@@ -469,8 +463,8 @@ export default defineComponent({
     }
   },
   watch: {
-    name(val) {
-      this.$app.title = val;
+    name() {
+      if (this.ready) this.$app.title = this.$chat.chatName(this.chat);
     },
     chatId(val, oldVal) {
       this.unread = this.chat?.unread;
@@ -484,7 +478,9 @@ export default defineComponent({
         this.autoScroll();
       });
     },
-    "$chat.isReady"() {
+    ready(value) {
+      if (!value) return;
+      this.focusInput();
       this.avoidAutoScroll = false;
       this.$nextTick(() => {
         this.autoScroll();
@@ -538,10 +534,12 @@ export default defineComponent({
       this.$sockets.chat.off("message", this.onMessage);
       this.$sockets.chat.off("typing", this.onTyping);
       this.$sockets.chat.off("embedResolution", this.onEmbedResolution);
+      this.$sockets.chat.off("cancelTyping", this.onCancelTyping);
     }
   },
   activated() {
     this.active = true;
+    this.unread = this.chat?.unread || 0;
     this.resizeObserver = new ResizeObserver(this.onResize);
     document.body.classList.add("disable-overscroll");
     document.addEventListener("keydown", this.shortcutHandler);
@@ -555,7 +553,7 @@ export default defineComponent({
     this.active = false;
     this.unread = 0;
     document.body.classList.remove("disable-overscroll");
-    this.$chat.isReady = 0;
+    this.resizeObserver?.disconnect();
     this.$chat.setDraft(this.chatId.toString(), this.message);
     document.removeEventListener("keydown", this.shortcutHandler);
     document
@@ -732,6 +730,7 @@ export default defineComponent({
       );
     },
     async sendMessage() {
+      if (!this.ready) return;
       this.focusInput();
       this.$sockets.chat.emit("cancelTyping", this.chat?.association?.id);
       if (this.unreadId) this.unreadId = 0;
@@ -804,6 +803,7 @@ export default defineComponent({
       }
     },
     autoScroll() {
+      if (!this.active) return;
       if (
         this.avoidAutoScroll &&
         new Date().getTime() - this.avoidAutoScrollSince > 500
@@ -1058,8 +1058,8 @@ export default defineComponent({
       this.autoScroll();
     },
     onFocus() {
-      if (document.hasFocus()) {
-        this.$chat.readChat();
+      if (this.ready && document.hasFocus()) {
+        this.$chat.readChat(this.chatId);
       }
     },
     onResize() {

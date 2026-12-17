@@ -1,6 +1,39 @@
 import { gql } from "@apollo/client/core";
 
+const ChatSummary = gql`
+  fragment ChatSummary on Chat {
+    id
+    description
+    type
+    background
+    unread
+    name
+    userId
+    icon
+    createdAt
+    updatedAt
+    _redisSortDate
+    usersCount
+    onlineCount
+    recipient {
+      id
+    }
+    association {
+      id
+      hidden
+      chatId
+      permissions
+      userId
+      rank
+      createdAt
+      lastRead
+      notifications
+    }
+  }
+`;
+
 export const ChatsQuery = gql`
+  ${ChatSummary}
   query ChatsQuery {
     userEmoji {
       id
@@ -12,41 +45,17 @@ export const ChatsQuery = gql`
       updatedAt
     }
     chats {
-      id
-      description
-      type
-      background
-      unread
-      name
-      userId
-      icon
-      createdAt
-      updatedAt
-      _redisSortDate
-      usersCount
-      onlineCount
-      recipient {
-        id
-      }
-      association {
-        id
-        hidden
-        chatId
-        permissions
-        userId
-        rank
-        createdAt
-        lastRead
-        notifications
-      }
+      ...ChatSummary
     }
   }
 `;
 
 export const ChatQuery = gql`
-  query Chat($input: ChatInput!) {
+  ${ChatSummary}
+  query Chat($input: ChatInput!, $includeSummary: Boolean! = false) {
     chat(input: $input) {
       id
+      ...ChatSummary @include(if: $includeSummary)
       users {
         id
         chatId
