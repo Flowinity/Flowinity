@@ -1,4 +1,8 @@
 import {
+  PartialUserBase,
+  partialUserBase
+} from "@app/classes/graphql/user/partialUser"
+import {
   Arg,
   Ctx,
   FieldResolver,
@@ -10,7 +14,6 @@ import {
   Subscription
 } from "type-graphql"
 import { UserUtilsService } from "@app/services/userUtils.service"
-import { User } from "@app/models/user.model"
 import { Service } from "typedi"
 import { Context } from "@app/types/graphql/context"
 import { GraphQLScalarType } from "graphql/type"
@@ -292,9 +295,9 @@ export class GalleryResolver {
     return uploads
   }
 
-  @FieldResolver(() => User)
+  @FieldResolver(() => PartialUserBase, { nullable: true })
   async user(@Root() upload: Upload) {
-    return await upload.$get("user")
+    return await upload.$get("user", { attributes: partialUserBase })
   }
 
   @FieldResolver(() => CollectionItem)

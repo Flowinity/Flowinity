@@ -131,7 +131,7 @@ export const partialUserPublic = [
   "banner",
   "description",
   "insights",
-  "plan",
+  "planId",
   "profileLayout",
   "publicProfile",
   "quota",

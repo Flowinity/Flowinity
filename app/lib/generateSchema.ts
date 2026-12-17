@@ -1,6 +1,5 @@
 import { buildSchema, Int } from "type-graphql"
 import {
-  BadgeResolver,
   PartialUserBaseResolver,
   PartialUserFriendResolver,
   PartialUserPublicResolver,
@@ -59,7 +58,6 @@ export const generateSchema = () => {
       DomainResolver,
       GalleryResolver,
       CollectionUserResolver,
-      BadgeResolver,
       PartialUserPublicResolver,
       ChatResolver,
       ChatAssociationResolver,

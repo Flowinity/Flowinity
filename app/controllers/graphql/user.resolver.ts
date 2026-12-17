@@ -1,6 +1,5 @@
 import {
   Arg,
-  ClassType,
   Ctx,
   FieldResolver,
   Int,
@@ -10,6 +9,10 @@ import {
   Root,
   Subscription
 } from "type-graphql"
+import {
+  visibleProfileLayout,
+  visibleProfileTheme
+} from "@app/lib/profilePrivacy"
 import { UserUtilsService } from "@app/services/userUtils.service"
 import { User } from "@app/models/user.model"
 import { Container, Service } from "typedi"
@@ -27,9 +30,10 @@ import {
   PartialUserBase,
   partialUserBase,
   PartialUserFriend,
-  PartialUserPublic
+  PartialUserPublic,
+  partialUserPublic
 } from "@app/classes/graphql/user/partialUser"
-import { createContext, EXPECTED_OPTIONS_KEY } from "dataloader-sequelize"
+import { EXPECTED_OPTIONS_KEY } from "dataloader-sequelize"
 import { AutoCollectRule } from "@app/models/autoCollectRule.model"
 import {
   ChangeEmailInput,
@@ -71,7 +75,7 @@ import { ChatAssociation } from "@app/models/chatAssociation.model"
 
 @Resolver(User)
 @Service()
-export class UserResolver extends createBaseResolver("User", User) {
+export class UserResolver extends createProfileResolver(User) {
   @Authorization({
     scopes: "user.view",
     userOptional: true
@@ -99,14 +103,13 @@ export class UserResolver extends createBaseResolver("User", User) {
     nullable: true
   })
   async user(@Arg("input") input: UserProfileInput, @Ctx() ctx: Context) {
-    let user: User | null = null
-    if (input.username) {
-      user = await this.findByUsername(input.username, ctx)
-    } else if (input.id) {
-      user = await this.findByPk(input.id, ctx)
-    } else {
+    if (!input.username && !input.id) {
       throw new GraphQLError("You must provide a username or id")
     }
+    const user = await User.findOne({
+      where: input.username ? { username: input.username } : { id: input.id },
+      attributes: partialUserPublic
+    })
 
     if (!user?.publicProfile && !ctx.user) {
       throw new GraphQLError(
@@ -123,9 +126,13 @@ export class UserResolver extends createBaseResolver("User", User) {
     ) {
       throw new GqlError("BLOCKED")
     }
-    ctx.meta.friends = ctx.user
-      ? await this.userUtilsService.getFriendStatus(ctx.user.id, user.id, true)
-      : FriendStatus.NONE
+    const friend = await this.friend(user, ctx)
+    const trusted = ctx.user?.id === user.id || friend === FriendStatus.ACCEPTED
+    user.setDataValue(
+      "profileLayout",
+      visibleProfileLayout(user.profileLayout, trusted)
+    )
+    user.setDataValue("themeEngine", visibleProfileTheme(user.themeEngine))
     return user
   }
 
@@ -327,6 +334,48 @@ export class UserResolver extends createBaseResolver("User", User) {
     return true
   }
 
+  @FieldResolver(() => [Notification])
+  async notifications(@Root() user: User, @Ctx() ctx: Context) {
+    if (!ctx.user || ctx.user.id !== user.id) return []
+    return await user.$get("notifications", {
+      limit: 15,
+      order: [["createdAt", "DESC"]],
+      [EXPECTED_OPTIONS_KEY]: ctx.dataloader
+    })
+  }
+
+  @FieldResolver(() => [Integration])
+  async integrations(@Root() user: User, @Ctx() ctx: Context) {
+    if (!ctx.user || ctx.user.id !== user.id) return []
+    return await user.$get("integrations", {
+      [EXPECTED_OPTIONS_KEY]: ctx.dataloader
+    })
+  }
+
+  @FieldResolver(() => Domain, { nullable: true })
+  async domain(@Root() user: User, @Ctx() ctx: Context) {
+    if (!ctx.user || ctx.user.id !== user.id) return null
+    return await user.$get("domain", {
+      [EXPECTED_OPTIONS_KEY]: ctx.dataloader
+    })
+  }
+
+  @FieldResolver(() => SubscriptionModel, { nullable: true })
+  subscription(@Root() user: User, @Ctx() ctx: Context) {
+    if (!ctx.user || ctx.user.id !== user.id) return null
+    return user.$get("subscription", {
+      [EXPECTED_OPTIONS_KEY]: ctx.dataloader
+    })
+  }
+
+  @FieldResolver(() => [AutoCollectRule])
+  async autoCollectRules(@Root() user: User, @Ctx() ctx: Context) {
+    if (!ctx.user || ctx.user.id !== user.id) return []
+    return await user.$get("autoCollectRules", {
+      [EXPECTED_OPTIONS_KEY]: ctx.dataloader
+    })
+  }
+
   @FieldResolver(() => [Session])
   async sessions(
     @Root() user: User,
@@ -336,7 +385,7 @@ export class UserResolver extends createBaseResolver("User", User) {
     })
     input: SessionInput
   ) {
-    if (ctx.scopes !== "*") return []
+    if (!ctx.user || ctx.user.id !== user.id || ctx.scopes !== "*") return []
     const sessions = await user.$get(
       "sessions",
       input
@@ -594,14 +643,13 @@ export class UserResolver extends createBaseResolver("User", User) {
 
 @Resolver(PartialUserPublic)
 @Service()
-export class PartialUserPublicResolver extends createBaseResolver(
-  "PartialUserPublic",
+export class PartialUserPublicResolver extends createProfileResolver(
   PartialUserPublic
 ) {}
 
-function createBaseResolver<T extends ClassType>(
-  suffix: string,
-  objectTypeCls: T
+// Only full profiles may resolve plan, statistics and mutual relationships.
+function createProfileResolver(
+  objectTypeCls: typeof User | typeof PartialUserPublic
 ) {
   @Resolver(objectTypeCls)
   abstract class UserResolver {
@@ -624,16 +672,6 @@ function createBaseResolver<T extends ClassType>(
       return user
     }
 
-    async findByUsername(username: string, ctx: Context) {
-      const user = await User.findOne({
-        [EXPECTED_OPTIONS_KEY]: createContext(db),
-        where: {
-          username
-        }
-      })
-      return user
-    }
-
     @FieldResolver(() => [Badge])
     async badges(@Root() user: User, @Ctx() ctx: Context) {
       if (!user) return []
@@ -641,40 +679,6 @@ function createBaseResolver<T extends ClassType>(
         [EXPECTED_OPTIONS_KEY]: ctx.dataloader
       })
       return badges
-    }
-
-    @FieldResolver(() => [Notification])
-    async notifications(@Root() user: User, @Ctx() ctx: Context) {
-      if (!user) return []
-      return await user.$get("notifications", {
-        limit: 15,
-        order: [["createdAt", "DESC"]],
-        [EXPECTED_OPTIONS_KEY]: ctx.dataloader
-      })
-    }
-
-    @FieldResolver(() => [Integration])
-    async integrations(@Root() user: User, @Ctx() ctx: Context) {
-      if (!user) return []
-      return await user.$get("integrations", {
-        [EXPECTED_OPTIONS_KEY]: ctx.dataloader
-      })
-    }
-
-    @FieldResolver(() => [Domain])
-    async domain(@Root() user: User, @Ctx() ctx: Context) {
-      if (!user) return null
-      return await user.$get("domain", {
-        [EXPECTED_OPTIONS_KEY]: ctx.dataloader
-      })
-    }
-
-    @FieldResolver(() => [SubscriptionModel])
-    subscription(@Root() user: User, @Ctx() ctx: Context) {
-      if (!user) return null
-      return user.$get("subscription", {
-        [EXPECTED_OPTIONS_KEY]: ctx.dataloader
-      })
     }
 
     @FieldResolver(() => Plan)
@@ -685,58 +689,16 @@ function createBaseResolver<T extends ClassType>(
       })
     }
 
-    @FieldResolver(() => AutoCollectRule)
-    async autoCollectRules(@Root() user: User, @Ctx() ctx: Context) {
-      if (!user) return []
-      return await user.$get("autoCollectRules", {
-        [EXPECTED_OPTIONS_KEY]: ctx.dataloader
-      })
-    }
-
-    @FieldResolver(() => Stats || null)
+    @FieldResolver(() => Stats, { nullable: true })
     async stats(
       @Root() user: User,
       @Ctx() ctx: Context
     ): Promise<Stats | null> {
       if (!user) return null
-      const data = (await redis.json.get(`userStats:${user.id}`)) as Stats
-      if (
-        ctx.meta.friends !== FriendStatus.ACCEPTED &&
-        ctx.user?.id !== user.id &&
-        data
-      ) {
-        data.uploadGraph = null
-        data.hours = null
-        data.messageGraph = null
-        data.pulseGraph = null
-      }
-      return (
-        data || {
-          uploads: 0,
-          messages: 0,
-          pulse: 0,
-          hours: 0,
-          collectionItems: 0,
-          users: 0,
-          announcements: 0,
-          usage: 0,
-          pulses: 0,
-          docs: 0,
-          collections: 0,
-          uploadGraph: {
-            data: [],
-            labels: []
-          },
-          messageGraph: {
-            data: [],
-            labels: []
-          },
-          pulseGraph: {
-            data: [],
-            labels: []
-          }
-        }
-      )
+      const trusted =
+        ctx.user?.id === user.id ||
+        (await this.friend(user, ctx)) === FriendStatus.ACCEPTED
+      return this.userUtilsService.getProfileStats(user, trusted)
     }
 
     @FieldResolver(() => [Friend])
@@ -773,11 +735,16 @@ function createBaseResolver<T extends ClassType>(
       @Ctx() ctx: Context
     ): Promise<FriendStatus> {
       if (!ctx.user || !user) return FriendStatus.NONE
-      return (await this.userUtilsService.getFriendStatus(
-        ctx.user.id,
-        user.id,
-        true
-      )) as FriendStatus
+      // A request can contain multiple aliased profiles.
+      const statuses = (ctx.meta.profileFriendships ??= new Map())
+      const key = `${ctx.user.id}:${user.id}`
+      if (!statuses.has(key)) {
+        statuses.set(
+          key,
+          this.userUtilsService.getFriendStatus(ctx.user.id, user.id, true)
+        )
+      }
+      return statuses.get(key)
     }
 
     async findByToken(token: string | null) {
@@ -893,23 +860,14 @@ export class PartialUserFriendResolver {
   }
 }
 
-@Resolver(Badge)
-@Service()
-export class BadgeResolver {
-  @FieldResolver(() => User)
-  async users(@Root() badge: Badge, @Ctx() ctx: Context) {
-    return badge.$get("users", {
-      [EXPECTED_OPTIONS_KEY]: ctx.dataloader
-    })
-  }
-}
-
 @Resolver(PartialUserBase)
 @Service()
-export class PartialUserBaseResolver extends createBaseResolver(
-  "PartialUserBase",
-  PartialUserBase
-) {
+export class PartialUserBaseResolver {
+  @FieldResolver(() => [Badge])
+  badges(@Root() user: User, @Ctx() ctx: Context) {
+    return user.$get("badges", { [EXPECTED_OPTIONS_KEY]: ctx.dataloader })
+  }
+
   @FieldResolver(() => Boolean)
   legacy() {
     return false

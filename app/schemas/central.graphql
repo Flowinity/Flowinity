@@ -41,7 +41,7 @@ type Query {
     oauthApps: [OauthApp!]!
     oauthApp(input: MyAppInput!): OauthApp!
     oauthAppConsent(input: MyAppInput!): OauthConsentApp!
-    getAuthorizedApps: [OauthApp!]!
+    getAuthorizedApps: [OauthConsentApp!]!
     userEmoji: [ChatEmoji!]!
     chatAuditLog(input: AuditLogInput!): PaginatedChatAuditLogResponse!
     autoCollectRules: [AutoCollectRule!]!
@@ -292,16 +292,6 @@ type PartialUserBase {
     bot: Boolean!
     legacy: Boolean!
     badges: [Badge!]!
-    notifications: [Notification!]!
-    integrations: [Integration!]!
-    domain: [Domain!]!
-    subscription: [TPUSubscription!]!
-    plan: Plan!
-    autoCollectRules: AutoCollectRule!
-    stats: Stats!
-    friends: [Friend!]!
-    mutualCollections: [Collection!]!
-    friend: FriendStatus!
 }
 
 type Badge {
@@ -315,7 +305,6 @@ type Badge {
     unlocked: Boolean!
     priority: Float
     plan: Plan!
-    users: [PartialUserBase!]!
 }
 
 type Notification {
@@ -443,16 +432,6 @@ type PartialUserFriend {
     bot: Boolean!
     legacy: Boolean!
     badges: [Badge!]!
-    notifications: [Notification!]!
-    integrations: [Integration!]!
-    domain: [Domain!]!
-    subscription: [TPUSubscription!]!
-    plan: Plan!
-    autoCollectRules: AutoCollectRule!
-    stats: Stats!
-    friends: [Friend!]!
-    mutualCollections: [Collection!]!
-    friend: FriendStatus!
     status: UserStatus!
     nameColor: String
     nickname: FriendNickname
@@ -678,11 +657,6 @@ type PartialUserPublic {
     themeEngine: JSON
     xp: Float
     mutualCollections: [Collection!]!
-    notifications: [Notification!]!
-    integrations: [Integration!]!
-    domain: [Domain!]!
-    subscription: [TPUSubscription!]!
-    autoCollectRules: AutoCollectRule!
 }
 
 type ProfileLayout {

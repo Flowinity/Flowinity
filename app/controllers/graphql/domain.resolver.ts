@@ -11,7 +11,7 @@ import {
 import { User } from "@app/models/user.model"
 import { Service } from "typedi"
 import { Domain } from "@app/models/domain.model"
-import { partialUserBase } from "@app/classes/graphql/user/partialUser"
+import { PartialUserBase, partialUserBase } from "@app/classes/graphql/user/partialUser"
 import { Authorization } from "@app/lib/graphql/AuthChecker"
 import { Context } from "@app/types/graphql/context"
 import { GraphQLError } from "graphql/error"
@@ -28,7 +28,7 @@ export class DomainResolver {
     return await Domain.findAll()
   }
 
-  @FieldResolver(() => [User])
+  @FieldResolver(() => PartialUserBase, { nullable: true })
   async user(@Root() domain: Domain) {
     return domain.$get("user", {
       attributes: partialUserBase

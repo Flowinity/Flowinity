@@ -1,3 +1,8 @@
+import {
+  visibleProfileLayout,
+  visibleProfileTheme,
+  visibleProfileStats
+} from "@app/lib/profilePrivacy"
 import { Container, Service } from "typedi"
 import { User } from "@app/models/user.model"
 import { Plan } from "@app/models/plan.model"
@@ -17,6 +22,7 @@ import { Op } from "sequelize"
 import { Badge } from "@app/models/badge.model"
 import { FriendNickname } from "@app/models/friendNickname"
 import { ThemeEngineValidate } from "@app/validators/themeEngine"
+import type { Stats } from "@app/classes/graphql/core/core"
 import { CoreService } from "@app/services/core.service"
 import { LayoutValidate } from "@app/validators/userv3"
 import { ExcludedCollectionsValidate } from "@app/validators/excludedCollections"
@@ -369,25 +375,13 @@ export class UserUtilsService {
               where: {
                 userId
               }
-            },
-            {
-              model: Plan,
-              as: "plan",
-              attributes: ["id", "name", "color", "icon", "internalName"]
             }
           ]
         },
         {
           model: User,
           as: "user",
-          attributes: ["id", "username", "avatar", "description", "banner"],
-          include: [
-            {
-              model: Plan,
-              as: "plan",
-              attributes: ["id", "name", "color", "icon", "internalName"]
-            }
-          ]
+          attributes: ["id", "username", "avatar", "description", "banner"]
         }
       ]
     })
@@ -423,11 +417,6 @@ export class UserUtilsService {
               where: {
                 userId
               }
-            },
-            {
-              model: Plan,
-              as: "plan",
-              attributes: ["id", "name", "color", "icon", "internalName"]
             }
           ]
         }
@@ -438,10 +427,6 @@ export class UserUtilsService {
         friend.dataValues.otherUser.status = null
         continue
       }
-      friend.dataValues.otherUser.dataValues.stats = await redis.json.get(
-        `userStats:${friend.otherUser.id}`
-      )
-
       friend.dataValues.otherUser.dataValues.platforms = await redis.json.get(
         `user:${friend.otherUser.id}:platforms`
       )
@@ -1129,7 +1114,7 @@ export class UserUtilsService {
 
     for (const user of users) {
       if (user.blocked) user.status = UserStatus.OFFLINE
-      delete user.blocked
+      delete user.dataValues.blocked
     }
 
     return users as unknown as PartialUserFriend[]
@@ -1157,9 +1142,7 @@ export class UserUtilsService {
         "username",
         "description",
         "administrator",
-        "darkTheme",
         "banned",
-        "inviteId",
         "avatar",
         "moderator",
         "createdAt",
@@ -1216,24 +1199,12 @@ export class UserUtilsService {
         {
           model: User,
           as: "user",
-          attributes: partialUserBase,
-          include: [
-            {
-              model: Plan,
-              as: "plan"
-            }
-          ]
+          attributes: partialUserBase
         },
         {
           model: User,
           as: "otherUser",
-          attributes: partialUserBase,
-          include: [
-            {
-              model: Plan,
-              as: "plan"
-            }
-          ]
+          attributes: partialUserBase
         }
       ]
     })
@@ -1298,48 +1269,52 @@ export class UserUtilsService {
     }
   }
 
-  async getUserById(
-    userId: number,
-    full: boolean = false
-  ): Promise<User | null> {
-    let user = await User.findOne({
-      where: {
-        id: userId
-      },
-      attributes: [
-        "id",
-        "username",
-        "description",
-        "administrator",
-        "moderator",
-        "banned",
-        "inviteId",
-        "avatar",
-        "createdAt",
-        "updatedAt",
-        "banner",
-        "quota",
-        "insights",
-        "profileLayout"
-      ],
-      include: [
-        {
-          model: Plan,
-          as: "plan"
-        }
-      ]
-    })
-    if (!user) return null
-    if (full) {
-      user.dataValues.collections = await this.getMutualCollections(
-        userId,
-        user.id
-      )
-      user.dataValues.friend = await this.getFriendStatus(userId, user.id)
-      user.dataValues.friends = await this.getMutualFriends(user.id, userId)
-      user.dataValues.stats = await redis.json.get(`userStats:${user.id}`)
+  // Chat events are broadcast to all participants, regardless of friendship.
+  async getUserById(userId: number): Promise<User | null> {
+    return User.findByPk(userId, { attributes: partialUserBase })
+  }
+
+  private readonly pendingStats = new Map<number, Promise<Partial<Stats>>>()
+
+  private async refreshUserStats(user: User): Promise<Partial<Stats>> {
+    const stats = await Container.get(CoreService).getStats(user)
+    await redis.json.set(`userStats:${user.id}`, "$", stats)
+    return stats as Partial<Stats>
+  }
+
+  async getProfileStats(user: User, trusted: boolean): Promise<Stats> {
+    let data = (await redis.json.get(
+      `userStats:${user.id}`
+    )) as Partial<Stats> | null
+    if (!data && !config.disableStats) {
+      // Cache the unfiltered result once. Apply visibility independently for each viewer.
+      let pending = this.pendingStats.get(user.id)
+      if (!pending) {
+        pending = this.refreshUserStats(user).finally(() =>
+          this.pendingStats.delete(user.id)
+        )
+        this.pendingStats.set(user.id, pending)
+      }
+      data = await pending
     }
-    return user
+    const stats: Stats = {
+      users: 0,
+      announcements: 0,
+      uploads: 0,
+      messages: 0,
+      pulse: 0,
+      hours: null,
+      collectionItems: 0,
+      usage: Number(user.quota),
+      pulses: 0,
+      docs: 0,
+      collections: 0,
+      uploadGraph: null,
+      messageGraph: null,
+      pulseGraph: null,
+      ...data
+    }
+    return visibleProfileStats(stats, user.profileLayout, trusted)
   }
 
   async getUser(
@@ -1356,9 +1331,7 @@ export class UserUtilsService {
         "description",
         "administrator",
         "moderator",
-        "darkTheme",
         "banned",
-        "inviteId",
         "avatar",
         "createdAt",
         "updatedAt",
@@ -1386,14 +1359,14 @@ export class UserUtilsService {
       ]
     })
 
-    if (!user) return null
+    if (!user || user.banned || (!userId && !user.publicProfile)) return null
+    if (userId && (await this.blocked(userId, user.id, true))) return null
     user.dataValues.noFriends = !(await Friend.count({
       where: {
         userId: user.id,
         status: "accepted"
       }
     }))
-    user.dataValues.stats = await redis.json.get(`userStats:${user.id}`)
     if (userId) {
       user.dataValues.collections = await this.getMutualCollections(
         userId,
@@ -1401,23 +1374,20 @@ export class UserUtilsService {
       )
       user.dataValues.friend = await this.getFriendStatus(userId, user.id)
       user.dataValues.friends = await this.getMutualFriends(user.id, userId)
-      if (user.dataValues.friend !== "accepted" && user.id !== userId) {
-        user.dataValues.stats.hours = null
-        user.dataValues.stats.uploadGraph = null
-      } else {
-        user.dataValues.platforms = await redis.json.get(
-          `user:${user.id}:platforms`
-        )
-      }
-    } else if (
-      user?.profileLayout?.layout.columns[0].rows.find(
-        (row) => row.name === "core-statistics"
-      )?.props?.friendsOnly
-    ) {
-      user.dataValues.stats.hours = null
-      user.dataValues.stats.uploadGraph = null
     }
-    if (!user.themeEngine?.showOnProfile) user.themeEngine = null
+    const owner = user.id === userId
+    const friend = user.dataValues.friend === "accepted"
+    if (owner || friend) {
+      user.dataValues.platforms = await redis.json.get(
+        `user:${user.id}:platforms`
+      )
+    }
+    user.dataValues.stats = await this.getProfileStats(user, owner || friend)
+    user.dataValues.profileLayout = visibleProfileLayout(
+      user.profileLayout,
+      owner || friend
+    )
+    user.dataValues.themeEngine = visibleProfileTheme(user.themeEngine)
     return user
   }
 

@@ -159,7 +159,7 @@ export class OAuthAppResolver {
   @Authorization({
     scopes: ["*"]
   })
-  @Query(() => [OauthApp])
+  @Query(() => [OauthConsentApp])
   async getAuthorizedApps(@Ctx() ctx: Context) {
     return await this.oauthService.getApps(ctx.user!!.id)
   }
@@ -373,8 +373,9 @@ export class OAuthUserResolver {
 @Resolver(OauthConsentApp)
 @Service()
 export class OauthConsentAppResolver {
-  @FieldResolver(() => [PartialUserBase])
-  async bot(@Root() root: OauthApp) {
-    return await root.$get("bot")
+  @FieldResolver(() => PartialUserBase, { nullable: true })
+  async bot(@Root() root: OauthConsentApp) {
+    if (!root.botId) return null
+    return User.findByPk(root.botId, { attributes: partialUserBase })
   }
 }

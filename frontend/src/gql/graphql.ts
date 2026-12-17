@@ -232,7 +232,6 @@ export type Badge = {
   priority?: Maybe<Scalars['Int']['output']>;
   tooltip?: Maybe<Scalars['String']['output']>;
   unlocked: Scalars['Boolean']['output'];
-  users: Array<PartialUserBase>;
 };
 
 /** Reasons for banning a user. */
@@ -1973,64 +1972,43 @@ export type PaginatedUploadResponse = {
 export type PartialUserBase = {
   __typename?: 'PartialUserBase';
   administrator: Scalars['Boolean']['output'];
-  autoCollectRules: AutoCollectRule;
   avatar?: Maybe<Scalars['String']['output']>;
   badges: Array<Badge>;
   bot: Scalars['Boolean']['output'];
   createdAt: Scalars['Date']['output'];
-  domain: Array<Domain>;
-  friend: FriendStatus;
-  friends: Array<Friend>;
   id: Scalars['Int']['output'];
-  integrations: Array<Integration>;
   /** @deprecated This field is no longer used after migration from Colubrina to Flowinity. */
   legacy: Scalars['Boolean']['output'];
   moderator: Scalars['Boolean']['output'];
-  mutualCollections: Array<Collection>;
-  notifications: Array<Notification>;
-  plan: Plan;
-  stats: Stats;
-  subscription: Array<TpuSubscription>;
   username: Scalars['String']['output'];
 };
 
 export type PartialUserFriend = {
   __typename?: 'PartialUserFriend';
   administrator: Scalars['Boolean']['output'];
-  autoCollectRules: AutoCollectRule;
   avatar?: Maybe<Scalars['String']['output']>;
   badges: Array<Badge>;
   blocked?: Maybe<Scalars['Boolean']['output']>;
   bot: Scalars['Boolean']['output'];
   createdAt: Scalars['Date']['output'];
-  domain: Array<Domain>;
-  friend: FriendStatus;
-  friends: Array<Friend>;
   id: Scalars['Int']['output'];
-  integrations: Array<Integration>;
   /** @deprecated This field is no longer used after migration from Colubrina to Flowinity. */
   legacy: Scalars['Boolean']['output'];
   moderator: Scalars['Boolean']['output'];
-  mutualCollections: Array<Collection>;
   /**
    * The user's name color in Communications (v3).
    * @deprecated Replaced by ranks
    */
   nameColor?: Maybe<Scalars['String']['output']>;
   nickname?: Maybe<FriendNickname>;
-  notifications: Array<Notification>;
-  plan: Plan;
   platforms?: Maybe<Array<Platform>>;
-  stats: Stats;
   status: UserStatus;
-  subscription: Array<TpuSubscription>;
   username: Scalars['String']['output'];
 };
 
 export type PartialUserPublic = {
   __typename?: 'PartialUserPublic';
   administrator: Scalars['Boolean']['output'];
-  autoCollectRules: AutoCollectRule;
   avatar?: Maybe<Scalars['String']['output']>;
   badges: Array<Badge>;
   banned: Scalars['Boolean']['output'];
@@ -2038,22 +2016,18 @@ export type PartialUserPublic = {
   bot: Scalars['Boolean']['output'];
   createdAt: Scalars['Date']['output'];
   description?: Maybe<Scalars['String']['output']>;
-  domain: Array<Domain>;
   friend?: Maybe<FriendStatus>;
   friends?: Maybe<Array<Friend>>;
   id: Scalars['Int']['output'];
   insights: UserInsights;
-  integrations: Array<Integration>;
   moderator: Scalars['Boolean']['output'];
   mutualCollections: Array<Collection>;
-  notifications: Array<Notification>;
   plan: Plan;
   platforms?: Maybe<Array<Platform>>;
   profileLayout?: Maybe<ProfileLayout>;
   publicProfile: Scalars['Boolean']['output'];
   quota: Scalars['Float']['output'];
   stats?: Maybe<Stats>;
-  subscription: Array<TpuSubscription>;
   themeEngine?: Maybe<Scalars['JSON']['output']>;
   username: Scalars['String']['output'];
   xp?: Maybe<Scalars['Int']['output']>;
@@ -2204,7 +2178,7 @@ export type Query = {
   experiments: Array<ExperimentType>;
   friends: Array<Friend>;
   gallery: PaginatedUploadResponse;
-  getAuthorizedApps: Array<OauthApp>;
+  getAuthorizedApps: Array<OauthConsentApp>;
   getMail: Scalars['JSON']['output'];
   lookupBotPrefix: Prefix;
   mailboxes: Array<ListResponse>;

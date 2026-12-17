@@ -197,6 +197,7 @@ export class CoreService {
   async getStats(user?: User): Promise<Partial<Stats>> {
     const where = user ? { userId: user.id } : {}
     const uploadStats = await Upload.findAll({
+      attributes: ["createdAt"],
       where: {
         ...where,
         createdAt: {
@@ -206,6 +207,7 @@ export class CoreService {
     })
 
     const messageStats = await Message.findAll({
+      attributes: ["createdAt"],
       where: {
         ...where,
         createdAt: {
@@ -215,6 +217,7 @@ export class CoreService {
     })
 
     let pulseStats = await Pulse.findAll({
+      attributes: ["createdAt", "timeSpent"],
       where: {
         ...where,
         other: {
@@ -267,6 +270,7 @@ export class CoreService {
       }
     } else {
       const pulses = await Pulse.findAll({
+        attributes: ["timeSpent"],
         where: {
           userId: user.id,
           other: {
@@ -276,6 +280,7 @@ export class CoreService {
       })
       let hours = new HoursOfDay().hours
       const uploads = await Upload.findAll({
+        attributes: ["createdAt"],
         where: {
           userId: user.id
         }
@@ -285,9 +290,7 @@ export class CoreService {
         hours[hour] = (hours[hour] || 0) + 1
       }
       return {
-        uploads: await Upload.count({
-          where
-        }),
+        uploads: uploads.length,
         uploadGraph: await this.convertToGraph(uploadStats),
         messageGraph: await this.convertToGraph(messageStats),
         pulseGraph: await this.convertToGraph(pulseStats, "pulse"),

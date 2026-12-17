@@ -1,3 +1,7 @@
+import {
+  PartialUserBase,
+  partialUserBase
+} from "@app/classes/graphql/user/partialUser"
 import { Ctx, FieldResolver, Mutation, Resolver, Root } from "type-graphql"
 import { Service } from "typedi"
 import { Context } from "@app/types/graphql/context"
@@ -32,8 +36,8 @@ export class NotificationResolver {
     })
   }
 
-  @FieldResolver(() => User)
+  @FieldResolver(() => PartialUserBase, { nullable: true })
   user(@Root() notification: Notification) {
-    return User.findByPk(notification.userId)
+    return User.findByPk(notification.userId, { attributes: partialUserBase })
   }
 }
