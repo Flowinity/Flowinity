@@ -271,7 +271,32 @@ export class Application {
     // For clients that still use /api/v1, the schema is still the same for upload API, so we'll use v3
     useExpressServer(this.app, {
       controllers: config.finishedSetup
-        ? [CoreControllerV3, GalleryControllerV3]
+        ? [
+            UserControllerV3,
+            AuthControllerV3,
+            CoreControllerV3,
+            ...(config?.features?.communications ? [ChatControllerV3] : []),
+            ...(config?.features?.autoCollects
+              ? [AutoCollectControllerV3]
+              : []),
+            GalleryControllerV3,
+            ...(config?.features?.collections ? [CollectionControllerV3] : []),
+            AdminControllerV3,
+            FileControllerV3,
+            ...(config?.features?.workspaces ? [WorkspaceControllerV3] : []),
+            DomainControllerV3,
+            SecurityControllerV3,
+            InviteControllerV3,
+            PulseControllerV3,
+            MediaProxyControllerV3,
+            ProviderControllerV3,
+            MailControllerV3,
+            MigrateControllerV3,
+            SlideshowControllerV3,
+            ...(config?.officialInstance ? [InstanceControllerV3] : []),
+            OauthControllerV3,
+            OidcControllerV3
+          ]
         : [],
       routePrefix: "/api/v1",
       middlewares: [HttpErrorHandler],
@@ -330,8 +355,8 @@ export class Application {
     const gqlPlugins: any[] = [
       useEngine({ parse, validate, specifiedRules, execute, subscribe }),
       useSentry({
-        includeRawResult: true, // set to `true` in order to include the execution result in the metadata collected
-        includeExecuteVariables: true // set to `true` in order to include the operation variables values
+        includeRawResult: false,
+        includeExecuteVariables: false
       })
     ]
     global.gqlCache = createRedisCache({ redis })

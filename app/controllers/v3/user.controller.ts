@@ -41,6 +41,9 @@ import { Subscription } from "@app/models/subscription.model"
 import { Experiment } from "@app/models/experiment.model"
 
 @Service()
+// v1
+@JsonController("/userutils")
+// v2+v3
 @JsonController("/user")
 export class UserControllerV3 {
   constructor(
@@ -50,6 +53,7 @@ export class UserControllerV3 {
   ) {}
 
   @Get("")
+  @Get("/info")
   async getUser(@Auth("user.view") userCtx: User) {
     const user = await User.findByPk(userCtx.id, {
       include: [
@@ -121,7 +125,13 @@ export class UserControllerV3 {
       scopes: userCtx.scopes,
       pendingAutoCollects,
       notifications,
-      platforms: await redis.json.get(`user:${user.id}:platforms`)
+      platforms: await redis.json.get(`user:${user.id}:platforms`),
+      invite: {
+        id: 1,
+        user: {
+          username: user.username
+        }
+      }
     }
   }
 

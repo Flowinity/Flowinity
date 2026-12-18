@@ -38,12 +38,13 @@
     <video
       v-else-if="item.type === 'video'"
       controls
+      preload="metadata"
       height="220"
       style="width: 100%"
     >
       <source :src="$app.domain + item.attachment" type="video/mp4" />
     </video>
-    <audio v-else-if="item.type === 'audio'" controls>
+    <audio v-else-if="item.type === 'audio'" controls preload="metadata">
       <source :src="$app.domain + item.attachment" type="audio/mpeg" />
     </audio>
     <v-card

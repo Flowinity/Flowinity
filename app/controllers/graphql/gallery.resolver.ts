@@ -1,7 +1,10 @@
+import DataLoader from "dataloader"
+import { EXPECTED_OPTIONS_KEY } from "dataloader-sequelize"
 import {
   PartialUserBase,
   partialUserBase
 } from "@app/classes/graphql/user/partialUser"
+import { User } from "@app/models/user.model"
 import {
   Arg,
   Ctx,
@@ -129,45 +132,127 @@ export class GalleryResolver {
     ) {
       throw new GqlError("NOT_ADMIN")
     }
+    const needsExcludedCollections = Boolean(
+      ctx.user?.id && input.filters?.includes(Filter.NO_COLLECTION)
+    )
     return await this.galleryService.getGalleryV4(
       ctx.user?.id,
       input,
       input.limit || ctx.user?.itemsPerPage || 12,
-      ctx.user?.id
+      needsExcludedCollections
         ? await this.userService.getAttribute(
-            ctx.user.id,
+            ctx.user!.id,
             "excludedCollections"
           )
         : null
     )
   }
 
+  private getCollectionsLoader(ctx: Context) {
+    ctx.meta ??= {}
+    if (!ctx.meta.galleryCollectionsLoader) {
+      const userId = ctx.user!.id
+      ctx.meta.galleryCollectionsLoader = new DataLoader<number, Collection[]>(
+        async (uploadIds) => {
+          const items = await CollectionItem.findAll({
+            where: {
+              attachmentId: { [Op.in]: [...uploadIds] }
+            },
+            attributes: ["attachmentId", "collectionId"]
+          })
+          if (!items.length) {
+            return uploadIds.map(() => [])
+          }
+          const collectionIds = Array.from(
+            new Set(items.map((item) => item.collectionId))
+          )
+          const collections = await Collection.findAll({
+            where: {
+              id: { [Op.in]: collectionIds },
+              [Op.or]: [
+                { userId },
+                { "$recipient.recipientId$": userId }
+              ]
+            },
+            include: [
+              {
+                model: CollectionUser,
+                as: "recipient",
+                attributes: ["recipientId"],
+                required: false,
+                where: {
+                  recipientId: userId
+                }
+              }
+            ]
+          })
+          const collectionsById = new Map(
+            collections.map((collection) => [collection.id, collection])
+          )
+          const byUploadId = new Map<number, Collection[]>()
+          for (const item of items) {
+            const collection = collectionsById.get(item.collectionId)
+            if (!collection) continue
+            const list = byUploadId.get(item.attachmentId)
+            if (list) {
+              list.push(collection)
+            } else {
+              byUploadId.set(item.attachmentId, [collection])
+            }
+          }
+          return uploadIds.map((id) => byUploadId.get(id) || [])
+        }
+      )
+    }
+    return ctx.meta.galleryCollectionsLoader as DataLoader<number, Collection[]>
+  }
+
+  private getStarredLoader(ctx: Context) {
+    ctx.meta ??= {}
+    if (!ctx.meta.galleryStarredLoader) {
+      const userId = ctx.user!.id
+      ctx.meta.galleryStarredLoader = new DataLoader<number, Star | null>(
+        async (uploadIds) => {
+          const stars = await Star.findAll({
+            where: {
+              userId,
+              attachmentId: { [Op.in]: [...uploadIds] }
+            }
+          })
+          const byUploadId = new Map(
+            stars.map((star) => [star.attachmentId, star])
+          )
+          return uploadIds.map((id) => byUploadId.get(id) || null)
+        }
+      )
+    }
+    return ctx.meta.galleryStarredLoader as DataLoader<number, Star | null>
+  }
+
+  private getUserLoader(ctx: Context) {
+    ctx.meta ??= {}
+    if (!ctx.meta.galleryUserLoader) {
+      ctx.meta.galleryUserLoader = new DataLoader<number, User | null>(
+        async (userIds) => {
+          const users = await User.findAll({
+            where: {
+              id: { [Op.in]: [...userIds] }
+            },
+            attributes: partialUserBase
+          })
+          const byId = new Map(users.map((user) => [user.id, user]))
+          return userIds.map((id) => byId.get(id) || null)
+        }
+      )
+    }
+    return ctx.meta.galleryUserLoader as DataLoader<number, User | null>
+  }
+
   @FieldResolver(() => [Collection])
   async collections(@Root() upload: Upload, @Ctx() ctx: Context) {
     if (!ctx.user) return []
-    return await upload.$get("collections", {
-      where: {
-        [Op.or]: [
-          {
-            userId: ctx.user!!.id
-          },
-          {
-            "$recipient.recipientId$": ctx.user.id
-          }
-        ]
-      },
-      include: [
-        {
-          model: CollectionUser,
-          as: "recipient",
-          attributes: ["recipientId"],
-          required: false,
-          where: {
-            recipientId: ctx.user.id
-          }
-        }
-      ]
-    })
+    if (upload.collections !== undefined) return upload.collections
+    return await this.getCollectionsLoader(ctx).load(upload.id)
   }
 
   @RateLimit({
@@ -259,11 +344,8 @@ export class GalleryResolver {
   @FieldResolver(() => Star)
   async starred(@Root() upload: Upload, @Ctx() ctx: Context) {
     if (!ctx.user?.id) return null
-    return await upload.$get("starred", {
-      where: {
-        userId: ctx.user?.id
-      }
-    })
+    if (upload.starred !== undefined) return upload.starred
+    return await this.getStarredLoader(ctx).load(upload.id)
   }
 
   @Authorization({
@@ -296,13 +378,19 @@ export class GalleryResolver {
   }
 
   @FieldResolver(() => PartialUserBase, { nullable: true })
-  async user(@Root() upload: Upload) {
-    return await upload.$get("user", { attributes: partialUserBase })
+  async user(@Root() upload: Upload, @Ctx() ctx: Context) {
+    if (upload.user !== undefined) return upload.user
+    if (!upload.userId) return null
+    return await this.getUserLoader(ctx).load(upload.userId)
   }
 
   @FieldResolver(() => CollectionItem)
-  async items(@Root() upload: Upload) {
-    return await upload.$get("items")
+  async items(@Root() upload: Upload, @Ctx() ctx: Context) {
+    if (upload.items !== undefined) return upload.items
+    return await upload.$get(
+      "items",
+      ctx.dataloader ? { [EXPECTED_OPTIONS_KEY]: ctx.dataloader } : undefined
+    )
   }
 
   @FieldResolver(() => Boolean)

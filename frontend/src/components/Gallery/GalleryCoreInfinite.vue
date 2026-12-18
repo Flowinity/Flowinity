@@ -163,7 +163,7 @@
       @update:model-value="resetScroll()"
     />
     <small>
-      Total Pages: {{ items.pager?.totalPages.toLocaleString() }}
+      Total Pages: {{ items?.pager?.totalPages?.toLocaleString() ?? 0 }}
       <tpu-btn
         v-if="
           supports.randomAttachment && !$experiments.experiments.PROGRESSIVE_UI
@@ -175,7 +175,7 @@
         Random Attachment
       </tpu-btn>
       <br />
-      Total Items: {{ items.pager?.totalItems.toLocaleString() }}
+      Total Items: {{ items?.pager?.totalItems?.toLocaleString() ?? 0 }}
     </small>
   </div>
 

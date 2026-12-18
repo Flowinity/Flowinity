@@ -295,7 +295,8 @@ export class GalleryService {
         break
     }
 
-    const offset = input.page * limit - limit || 0
+    const effectiveLimit = limit || 12
+    const offset = Math.max(0, (input.page || 1) * effectiveLimit - effectiveLimit)
     const allowed = [
       Filter.IMAGES,
       Filter.VIDEOS,
@@ -318,8 +319,10 @@ export class GalleryService {
           [Op.in]: input.filters?.filter((f) => allowed.includes(f))
         }
       : undefined
-    let base: {
+    const base: {
       [key: string]: any
+      [Op.or]?: any[]
+      [Op.and]?: any[]
     } = {
       deletable: input.filters?.includes(Filter.INCLUDE_UNDELETABLE)
         ? undefined
@@ -328,32 +331,43 @@ export class GalleryService {
         ? { [Op.like]: "%.gif" }
         : undefined,
       type,
-      id:
-        input.filters?.includes(Filter.NO_COLLECTION) && excludedCollections
-          ? {
-              [Op.notIn]: sequelize.literal(
-                `(SELECT attachmentId FROM collectionItems WHERE collectionId NOT IN (${excludedCollections.join(
-                  ","
-                )}))`
-              )
-            }
-          : undefined,
       userId:
         input.type === Type.PERSONAL || input.filters?.includes(Filter.OWNED)
           ? id
           : input.filters?.includes(Filter.SHARED)
           ? { [Op.not]: id }
-          : undefined,
-      [Op.or]: [
-        input.filters?.includes(Filter.INCLUDE_METADATA)
-          ? [{ textMetadata: { [Op.like]: "%" + input.search + "%" } }]
-          : [],
-        {
-          name: { [Op.like]: "%" + input.search + "%" }
-        },
-        { attachment: { [Op.like]: "%" + input.search + "%" } },
-        { sha256sum: { [Op.eq]: input.search } }
+          : undefined
+    }
+    if (input.filters?.includes(Filter.NO_COLLECTION)) {
+      const sanitizedExcluded = Array.isArray(excludedCollections)
+        ? excludedCollections
+            .map((c) => Number(c))
+            .filter((c) => Number.isInteger(c) && c > 0)
+        : []
+      const exclusionClause = sanitizedExcluded.length
+        ? ` AND ci.collectionId NOT IN (${sanitizedExcluded.join(",")})`
+        : ""
+      base[Op.and] = [
+        sequelize.literal(
+          `NOT EXISTS (SELECT 1 FROM \`CollectionItems\` ci WHERE ci.\`attachmentId\` = \`Upload\`.\`id\`${exclusionClause})`
+        )
       ]
+    }
+    const searchQuery = input.search?.trim()
+    if (searchQuery) {
+      const searchConditions: any[] = [
+        { name: { [Op.like]: `%${searchQuery}%` } },
+        { attachment: { [Op.like]: `%${searchQuery}%` } }
+      ]
+      if (input.filters?.includes(Filter.INCLUDE_METADATA)) {
+        searchConditions.push({
+          textMetadata: { [Op.like]: `%${searchQuery}%` }
+        })
+      }
+      if (/^[a-f0-9]{64}$/i.test(searchQuery)) {
+        searchConditions.push({ sha256sum: { [Op.eq]: searchQuery } })
+      }
+      base[Op.or] = searchConditions
     }
     let include: Includeable[] = []
     switch (input.type) {
@@ -452,7 +466,7 @@ export class GalleryService {
             },
             attributes: ["id"]
           })
-          if (user) base.userId = user.id
+          base.userId = user ? user.id : -1
           break
       }
     }
@@ -464,19 +478,23 @@ export class GalleryService {
     const uploads = await Upload.findAll({
       where: base,
       include,
-      limit: limit || 12,
+      limit: effectiveLimit,
       offset,
       attributes: {
+        exclude: ["data"],
         include: ["flagged", "approved"]
       },
       order: [sortParams]
     })
-    const count = await Upload.count({
-      where: base,
-      include,
-      distinct: true
-    })
-    const pager = paginate(count || uploads.length, input.page, limit)
+    const count =
+      uploads.length < effectiveLimit && (offset === 0 || uploads.length > 0)
+        ? offset + uploads.length
+        : await Upload.count({
+            where: base,
+            include,
+            distinct: include.length > 0
+          })
+    const pager = paginate(count, input.page, effectiveLimit)
     return {
       items: uploads,
       pager

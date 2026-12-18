@@ -103,11 +103,7 @@
             color="teal"
             :icon="RiFileCopyLine"
             @click="
-              $functions.copy(
-                `https://${$user.user?.domain.domain || 'i.troplo.com'}/i/${
-                  item.attachment
-                }`
-              );
+              $functions.copy($app.domain + item.attachment);
               $toast.success($t('generic.copied'));
             "
           />

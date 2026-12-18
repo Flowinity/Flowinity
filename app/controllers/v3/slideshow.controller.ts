@@ -16,6 +16,9 @@ import cryptoRandomString from "crypto-random-string"
 import Errors from "@app/lib/errors"
 
 @Service()
+// v1
+@JsonController("/slideshow")
+// v2, v3
 @JsonController("/slideshows")
 export class SlideshowControllerV3 {
   constructor(private readonly slideshowService: SlideshowService) {}
