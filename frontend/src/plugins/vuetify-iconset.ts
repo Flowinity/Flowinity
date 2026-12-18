@@ -147,7 +147,11 @@ const substitutions = {
   "pin-line": "pushpin-2-line",
   "pin-fill": "pushpin-2-fill",
   "identifier-fill": "code-fill",
-  "identifier-line": "code-line"
+  "identifier-line": "code-line",
+  "drag-fill": "draggable",
+  "drag-line": "draggable",
+  "minus-fill": "subtract-fill",
+  "minus-line": "subtract-line"
 };
 
 const iconify: IconSet = {

@@ -401,6 +401,12 @@ p:has(.emoji-large) img {
   color: white !important;
 }
 
+.v-theme--amoled .v-dialog .v-card--variant-outlined,
+.v-theme--amoled .v-menu .v-card--variant-outlined,
+.v-theme--amoled .v-menu .v-list {
+  background-color: rgb(var(--v-theme-surface));
+}
+
 .v-theme--dark .v-card--variant-outlined {
   color: white !important;
 }

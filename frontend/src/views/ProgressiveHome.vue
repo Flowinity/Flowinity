@@ -132,12 +132,12 @@
       <v-card
         :color="isAmoled ? undefined : 'card'"
         :variant="isAmoled ? 'outlined' : 'flat'"
-        class="rounded-xl overflow-hidden"
+        :class="['rounded-xl overflow-hidden', { 'bg-surface': isAmoled }]"
       >
         <v-toolbar
           flat
           density="compact"
-          :color="isAmoled ? 'transparent' : 'toolbar'"
+          :color="isAmoled ? 'surface' : 'toolbar'"
           class="px-3"
         >
           <v-toolbar-title class="text-base font-semibold">

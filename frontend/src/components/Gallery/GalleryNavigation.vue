@@ -109,6 +109,19 @@ export default defineComponent({
   components: { Overline, GalleryTextField, RiRestartLine },
   props: {
     personal: Boolean,
+    initialSearch: { type: String, default: "" },
+    initialSort: {
+      type: String as () => GallerySort,
+      default: GallerySort.CreatedAt
+    },
+    initialOrder: {
+      type: String as () => GalleryOrder,
+      default: GalleryOrder.Desc
+    },
+    initialFilters: {
+      type: Array as () => GalleryFilter[],
+      default: () => [GalleryFilter.IncludeMetadata]
+    },
     supports: {
       type: Object,
       required: false,
@@ -231,11 +244,28 @@ export default defineComponent({
   data() {
     return {
       metadata: true,
-      filter: [GalleryFilter.IncludeMetadata],
-      sort: GallerySort.CreatedAt,
-      order: GalleryOrder.Desc,
-      search: ""
+      filter: [...this.initialFilters],
+      sort: this.initialSort,
+      order: this.initialOrder,
+      search: this.initialSearch
     };
+  },
+  watch: {
+    initialSearch(val: string) {
+      this.search = val;
+    },
+    initialSort(val: GallerySort) {
+      this.sort = val;
+    },
+    initialOrder(val: GalleryOrder) {
+      this.order = val;
+    },
+    initialFilters: {
+      handler(val: GalleryFilter[]) {
+        this.filter = [...val];
+      },
+      deep: true
+    }
   },
   computed: {
     sortLabel() {

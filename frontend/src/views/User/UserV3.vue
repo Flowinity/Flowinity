@@ -16,175 +16,150 @@
     <v-container class="mt-2" style="max-width: 100%">
       <v-row>
         <v-col cols="12" style="flex: 1 1 auto; width: 200px">
-          <v-row class="mb-2" no-gutters>
-            <v-col class="d-flex align-center fix-profile-v3" sm="100%">
-              <v-hover v-slot="{ isHovering }">
-                <div class="position-relative">
-                  <UserAvatar
-                    :edit="user.id === $user.user?.id"
-                    :status="true"
-                    :user="user"
-                    size="110"
-                    @refresh="getUser(false)"
+          <v-row class="mb-4 align-end" no-gutters>
+            <v-col
+              class="d-flex flex-wrap align-center justify-between gap-4 fix-profile-v3"
+              cols="12"
+            >
+              <div class="d-flex align-center gap-4 min-w-0">
+                <v-hover v-slot="{ isHovering }">
+                  <div
+                    class="position-relative flex-shrink-0"
+                    :class="{ 'profile-avatar-overlap': !username }"
                   >
-                    <accessible-transition
-                      v-if="$user.user?.id === user.id"
-                      :duration="{ enter: 300, leave: 300 }"
-                      appear
-                      name="fade-transition"
+                    <UserAvatar
+                      :edit="user.id === $user.user?.id"
+                      :status="true"
+                      :user="user"
+                      size="110"
+                      @refresh="getUser(false)"
                     >
-                      <tpu-btn
-                        v-if="isHovering"
-                        class="rounded-xl"
-                        icon
-                        style="position: absolute; top: 10px; right: 10px"
+                      <accessible-transition
+                        v-if="$user.user?.id === user.id"
+                        :duration="{ enter: 300, leave: 300 }"
+                        appear
+                        name="fade-transition"
                       >
-                        <v-icon>mdi-pencil</v-icon>
-                      </tpu-btn>
-                    </accessible-transition>
-                  </UserAvatar>
-                </div>
-              </v-hover>
-              <v-card-text style="max-width: calc(100% - 110px)">
-                <div>
-                  <h1
-                    :class="username ? 'mb-2 pointer' : ''"
-                    style="font-weight: 500"
-                    @click="username ? $router.push(`/u/${username}`) : ''"
-                    class="user-content"
-                  >
-                    {{ $friends.getName(user) }}
-                    <v-chip v-if="user?.bot" class="ml-1" size="x-small">
+                        <tpu-btn
+                          v-if="isHovering"
+                          class="rounded-xl"
+                          icon
+                          style="position: absolute; top: 10px; right: 10px"
+                        >
+                          <v-icon>mdi-pencil</v-icon>
+                        </tpu-btn>
+                      </accessible-transition>
+                    </UserAvatar>
+                  </div>
+                </v-hover>
+                <div class="min-w-0">
+                  <div class="d-flex align-center flex-wrap gap-2">
+                    <h1
+                      :class="username ? 'pointer' : ''"
+                      class="user-content text-2xl font-semibold tracking-tight m-0"
+                      @click="username ? $router.push(`/u/${username}`) : ''"
+                    >
+                      {{ $friends.getName(user) }}
+                    </h1>
+                    <v-chip v-if="user?.bot" size="x-small" variant="tonal">
                       BOT
                     </v-chip>
                     <span
                       v-if="$friends.getName(user) !== user.username"
-                      class="text-grey user-content"
-                      style="font-size: 18px"
+                      class="text-medium-emphasis user-content text-base"
                     >
-                      ({{ user.username }})
+                      @{{ user.username }}
                     </span>
-                    <tpu-btn
-                      v-if="
-                        $experiments.experiments.USER_V3_MODIFY &&
-                        user?.id === $user.user?.id &&
-                        !forceLayout
-                      "
-                      icon
-                      size="small"
-                      @click="
-                        config.component = undefined;
-                        config.dialog = true;
-                      "
-                    >
-                      <v-tooltip
-                        :eager="false"
-                        activator="parent"
-                        location="top"
-                      >
-                        Settings
-                      </v-tooltip>
-                      <v-icon>mdi-cog</v-icon>
-                    </tpu-btn>
-                    <tpu-btn
-                      v-if="
-                        $experiments.experiments.USER_V3_MODIFY &&
-                        user?.id === $user.user?.id &&
-                        !forceLayout
-                      "
-                      icon
-                      size="small"
-                      @click="
-                        config.editMode = !config.editMode;
-                        updateLayout();
-                      "
-                    >
-                      <v-tooltip
-                        :eager="false"
-                        activator="parent"
-                        location="top"
-                      >
-                        Edit Mode
-                      </v-tooltip>
-                      <v-icon v-if="!config.editMode">mdi-pencil</v-icon>
-                      <v-icon v-else>mdi-check</v-icon>
-                    </tpu-btn>
-                    <tpu-btn
-                      v-if="user?.friend === FriendStatus.Accepted"
-                      size="x-small"
-                      class="ml-2"
-                      @click.stop="
-                        $app.dialogs.nickname.userId = user?.id || 0;
-                        $app.dialogs.nickname.value = true;
-                      "
-                    >
-                      <v-tooltip
-                        :eager="false"
-                        activator="parent"
-                        location="top"
-                      >
-                        Set Friend Nickname
-                      </v-tooltip>
-                      <v-icon class="mr-2">mdi-rename</v-icon>
-                      Set Nickname
-                    </tpu-btn>
-                    <tpu-btn
-                      v-if="friends && user.id !== $user.user?.id"
-                      size="x-small"
-                      class="ml-2"
-                      :color="friends.color"
-                      :loading="friendLoading"
-                      @click.stop="doFriendRequest"
-                    >
-                      <v-tooltip
-                        :eager="false"
-                        activator="parent"
-                        location="top"
-                      >
-                        {{ friends.text }}
-                      </v-tooltip>
-                      <v-icon class="mr-2">
-                        {{ friends.icon }}
-                      </v-icon>
-                      {{ friends.text }}
-                    </tpu-btn>
-                    <tpu-btn
-                      v-if="
-                        friends.status === FriendStatus.Accepted &&
-                        $experiments.experiments['COMMUNICATIONS']
-                      "
-                      size="x-small"
-                      class="ml-2"
-                      color="primary"
-                      shaped
-                      @click="chat"
-                      :loading="friendLoading"
-                    >
-                      <v-tooltip
-                        :eager="false"
-                        activator="parent"
-                        location="top"
-                      >
-                        Message
-                      </v-tooltip>
-                      <v-icon class="mr-2">mdi-message-processing</v-icon>
-                      Message
-                    </tpu-btn>
-                  </h1>
+                  </div>
                   <UserBadges
+                    class="mt-1"
                     :primary-color="primaryColorResult.primary"
                     :user="user"
                   />
                 </div>
-              </v-card-text>
-            </v-col>
-            <v-col
-              v-if="user.id !== $user.user?.id"
-              class="d-flex align-center"
-              sm="auto"
-              style="justify-content: flex-end"
-            >
-              <v-card-text></v-card-text>
+              </div>
+
+              <div class="d-flex align-center flex-wrap gap-2 user-content">
+                <tpu-btn
+                  v-if="
+                    $experiments.experiments.USER_V3_MODIFY &&
+                    user?.id === $user.user?.id &&
+                    !forceLayout
+                  "
+                  size="small"
+                  variant="tonal"
+                  rounded="lg"
+                  @click="
+                    config.component = undefined;
+                    config.dialog = true;
+                  "
+                >
+                  <v-icon start size="18">mdi-cog</v-icon>
+                  Settings
+                </tpu-btn>
+                <tpu-btn
+                  v-if="
+                    $experiments.experiments.USER_V3_MODIFY &&
+                    user?.id === $user.user?.id &&
+                    !forceLayout
+                  "
+                  size="small"
+                  :color="config.editMode ? 'blue' : undefined"
+                  rounded="lg"
+                  variant="tonal"
+                  @click="
+                    config.editMode = !config.editMode;
+                    updateLayout();
+                  "
+                >
+                  <v-icon start size="18">
+                    {{ config.editMode ? "mdi-check" : "mdi-pencil" }}
+                  </v-icon>
+                  {{ config.editMode ? "Done Editing" : "Edit Profile" }}
+                </tpu-btn>
+                <tpu-btn
+                  v-if="user?.friend === FriendStatus.Accepted"
+                  size="small"
+                  variant="tonal"
+                  rounded="lg"
+                  @click.stop="
+                    $app.dialogs.nickname.userId = user?.id || 0;
+                    $app.dialogs.nickname.value = true;
+                  "
+                >
+                  <v-icon start size="18">mdi-rename</v-icon>
+                  Set Nickname
+                </tpu-btn>
+                <tpu-btn
+                  v-if="friends && user.id !== $user.user?.id"
+                  size="small"
+                  variant="tonal"
+                  rounded="lg"
+                  :color="friends.color"
+                  :loading="friendLoading"
+                  @click.stop="doFriendRequest"
+                >
+                  <v-icon start size="18">
+                    {{ friends.icon }}
+                  </v-icon>
+                  {{ friends.text }}
+                </tpu-btn>
+                <tpu-btn
+                  v-if="
+                    friends.status === FriendStatus.Accepted &&
+                    $experiments.experiments['COMMUNICATIONS']
+                  "
+                  size="small"
+                  color="blue"
+                  variant="flat"
+                  rounded="lg"
+                  @click="chat"
+                  :loading="friendLoading"
+                >
+                  <v-icon start size="18">mdi-message-processing</v-icon>
+                  Message
+                </tpu-btn>
+              </div>
             </v-col>
           </v-row>
           <UserV3AddMenu
@@ -272,62 +247,152 @@
             :start-color="user.plan.id === 6 ? '#FBC02D' : '#6A1B9A'"
             :username="user.username"
           />
-          <StatsCard
-            :gold="gold"
-            :primary-color="primaryColorResult.primary"
-            :value="$date(user.createdAt).format('DD/MM/YYYY')"
-            class="my-3"
-            title="Creation date"
-          />
-          <StatsCard
-            :gold="gold"
-            :primary-color="primaryColorResult.primary"
-            :value="user.stats.uploads.toLocaleString()"
-            class="my-3"
-            title="Uploads"
-          />
-          <StatsCard
-            :gold="gold"
-            :primary-color="primaryColorResult.primary"
-            :value="$functions.fileSize(user.quota || 0)"
-            class="my-3"
-            title="Storage Used"
-          />
-          <StatsCard
-            :gold="gold"
-            :primary-color="primaryColorResult.primary"
-            :value="user.stats.collections.toLocaleString()"
-            class="my-3"
-            title="Collections"
-          />
-          <StatsCard
-            :gold="gold"
-            :primary-color="primaryColorResult.primary"
-            :value="user.stats.collectionItems.toLocaleString()"
-            class="my-3"
-            title="Collectivizations"
-          />
-          <StatsCard
-            :gold="gold"
-            :primary-color="primaryColorResult.primary"
-            :value="user.stats.pulse.toLocaleString()"
-            class="my-3"
-            title="Hours"
-          />
-          <StatsCard
-            :gold="gold"
-            :primary-color="primaryColorResult.primary"
-            :value="user.stats.docs.toLocaleString()"
-            class="my-3"
-            title="Documents"
-          />
-          <StatsCard
-            :gold="gold"
-            :primary-color="primaryColorResult.primary"
-            :value="user.stats.messages.toLocaleString()"
-            class="my-3"
-            title="Messages"
-          />
+          <div class="grid grid-cols-2 gap-3 my-3">
+            <v-card
+              :color="
+                $vuetify.theme.global.name === 'amoled' ? undefined : 'card'
+              "
+              :variant="
+                $vuetify.theme.global.name === 'amoled' ? 'outlined' : 'flat'
+              "
+              :class="[
+                'rounded-xl p-3',
+                { 'bg-surface': $vuetify.theme.global.name === 'amoled' }
+              ]"
+              elevation="0"
+            >
+              <div class="text-xs text-medium-emphasis">Joined</div>
+              <div class="text-base font-semibold">
+                {{ $date(user.createdAt).format("DD/MM/YYYY") }}
+              </div>
+            </v-card>
+            <v-card
+              :color="
+                $vuetify.theme.global.name === 'amoled' ? undefined : 'card'
+              "
+              :variant="
+                $vuetify.theme.global.name === 'amoled' ? 'outlined' : 'flat'
+              "
+              :class="[
+                'rounded-xl p-3',
+                { 'bg-surface': $vuetify.theme.global.name === 'amoled' }
+              ]"
+              elevation="0"
+            >
+              <div class="text-xs text-medium-emphasis">Uploads</div>
+              <div class="text-base font-semibold">
+                {{ user.stats.uploads.toLocaleString() }}
+              </div>
+            </v-card>
+            <v-card
+              :color="
+                $vuetify.theme.global.name === 'amoled' ? undefined : 'card'
+              "
+              :variant="
+                $vuetify.theme.global.name === 'amoled' ? 'outlined' : 'flat'
+              "
+              :class="[
+                'rounded-xl p-3',
+                { 'bg-surface': $vuetify.theme.global.name === 'amoled' }
+              ]"
+              elevation="0"
+            >
+              <div class="text-xs text-medium-emphasis">Storage Used</div>
+              <div class="text-base font-semibold">
+                {{ $functions.fileSize(user.quota || 0) }}
+              </div>
+            </v-card>
+            <v-card
+              :color="
+                $vuetify.theme.global.name === 'amoled' ? undefined : 'card'
+              "
+              :variant="
+                $vuetify.theme.global.name === 'amoled' ? 'outlined' : 'flat'
+              "
+              :class="[
+                'rounded-xl p-3',
+                { 'bg-surface': $vuetify.theme.global.name === 'amoled' }
+              ]"
+              elevation="0"
+            >
+              <div class="text-xs text-medium-emphasis">Collections</div>
+              <div class="text-base font-semibold">
+                {{ user.stats.collections.toLocaleString() }}
+              </div>
+            </v-card>
+            <v-card
+              :color="
+                $vuetify.theme.global.name === 'amoled' ? undefined : 'card'
+              "
+              :variant="
+                $vuetify.theme.global.name === 'amoled' ? 'outlined' : 'flat'
+              "
+              :class="[
+                'rounded-xl p-3',
+                { 'bg-surface': $vuetify.theme.global.name === 'amoled' }
+              ]"
+              elevation="0"
+            >
+              <div class="text-xs text-medium-emphasis">Collectivizations</div>
+              <div class="text-base font-semibold">
+                {{ user.stats.collectionItems.toLocaleString() }}
+              </div>
+            </v-card>
+            <v-card
+              :color="
+                $vuetify.theme.global.name === 'amoled' ? undefined : 'card'
+              "
+              :variant="
+                $vuetify.theme.global.name === 'amoled' ? 'outlined' : 'flat'
+              "
+              :class="[
+                'rounded-xl p-3',
+                { 'bg-surface': $vuetify.theme.global.name === 'amoled' }
+              ]"
+              elevation="0"
+            >
+              <div class="text-xs text-medium-emphasis">Hours</div>
+              <div class="text-base font-semibold">
+                {{ user.stats.pulse.toLocaleString() }}
+              </div>
+            </v-card>
+            <v-card
+              :color="
+                $vuetify.theme.global.name === 'amoled' ? undefined : 'card'
+              "
+              :variant="
+                $vuetify.theme.global.name === 'amoled' ? 'outlined' : 'flat'
+              "
+              :class="[
+                'rounded-xl p-3',
+                { 'bg-surface': $vuetify.theme.global.name === 'amoled' }
+              ]"
+              elevation="0"
+            >
+              <div class="text-xs text-medium-emphasis">Documents</div>
+              <div class="text-base font-semibold">
+                {{ user.stats.docs.toLocaleString() }}
+              </div>
+            </v-card>
+            <v-card
+              :color="
+                $vuetify.theme.global.name === 'amoled' ? undefined : 'card'
+              "
+              :variant="
+                $vuetify.theme.global.name === 'amoled' ? 'outlined' : 'flat'
+              "
+              :class="[
+                'rounded-xl p-3',
+                { 'bg-surface': $vuetify.theme.global.name === 'amoled' }
+              ]"
+              elevation="0"
+            >
+              <div class="text-xs text-medium-emphasis">Messages</div>
+              <div class="text-base font-semibold">
+                {{ user.stats.messages.toLocaleString() }}
+              </div>
+            </v-card>
+          </div>
         </v-col>
       </v-row>
     </v-container>
@@ -929,6 +994,14 @@ export default defineComponent({
   flex-wrap: nowrap;
   justify-content: center;
   align-items: center;
+}
+
+.profile-avatar-overlap {
+  margin-top: -48px;
+  border: 4px solid rgb(var(--v-theme-background));
+  border-radius: 9999px;
+  background: rgb(var(--v-theme-background));
+  z-index: 2;
 }
 </style>
 

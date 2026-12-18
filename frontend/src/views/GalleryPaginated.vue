@@ -13,6 +13,10 @@
       :types="filterTypes"
       @refresh-gallery="applyOptions"
       :personal="type === GalleryType.Personal"
+      :initial-search="show.search"
+      :initial-sort="show.sort"
+      :initial-order="show.order"
+      :initial-filters="show.selected"
       @update:show="show = $event"
       v-model:search="show.search"
       @update:filter="
@@ -216,15 +220,91 @@ export default defineComponent({
         collections: [...(this.gallery.items[index].collections ?? []), collection]
       };
     },
+    handleGlobalKeyDown(event: KeyboardEvent) {
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const input = document.getElementById(
+        "gallery-search-input"
+      ) as HTMLInputElement | null;
+      if (input) {
+        event.preventDefault();
+        input.focus();
+      }
+    },
+    restoreOptionsFromQuery() {
+      const q = this.$route.query;
+      if (typeof q.q === "string") {
+        this.show.search = q.q;
+      }
+      if (
+        typeof q.sort === "string" &&
+        Object.values(GallerySort).includes(q.sort as GallerySort)
+      ) {
+        this.show.sort = q.sort as GallerySort;
+      }
+      if (
+        typeof q.order === "string" &&
+        Object.values(GalleryOrder).includes(q.order as GalleryOrder)
+      ) {
+        this.show.order = q.order as GalleryOrder;
+      }
+      if (typeof q.filters === "string" && q.filters.length) {
+        const parsed = q.filters
+          .split(",")
+          .filter((f): f is GalleryFilter =>
+            Object.values(GalleryFilter).includes(f as GalleryFilter)
+          );
+        if (parsed.length) {
+          this.show.selected = parsed;
+        }
+      }
+    },
+    buildSyncedQuery() {
+      const query: Record<string, any> = { ...this.$route.query };
+      const trimmed = this.show.search.trim();
+      if (trimmed) query.q = trimmed;
+      else delete query.q;
+
+      if (this.show.sort !== GallerySort.CreatedAt) query.sort = this.show.sort;
+      else delete query.sort;
+
+      if (this.show.order !== GalleryOrder.Desc) query.order = this.show.order;
+      else delete query.order;
+
+      const defaultFilters = [GalleryFilter.IncludeMetadata];
+      const isDefaultFilters =
+        this.show.selected.length === defaultFilters.length &&
+        this.show.selected.every((f) => defaultFilters.includes(f));
+      if (!isDefaultFilters) query.filters = this.show.selected.join(",");
+      else delete query.filters;
+
+      return query;
+    },
     applyOptions() {
       this.page = 1;
+      const query = this.buildSyncedQuery();
       if (Number(this.$route.params.page) > 1) {
         this.$router.replace({
           name: this.$route.name,
           params: { ...this.$route.params, page: "1" },
-          query: this.$route.query
+          query
         });
       } else {
+        this.$router.replace({
+          name: this.$route.name,
+          params: this.$route.params,
+          query
+        });
         this.getGallery();
       }
     },
@@ -304,6 +384,7 @@ export default defineComponent({
     init() {
       this.$app.title = this.name || "Gallery";
       this.page = parseInt(this.$route.params.page as string) || 1;
+      this.restoreOptionsFromQuery();
       this.getGallery();
       this.generateSubscription();
     },
@@ -338,8 +419,10 @@ export default defineComponent({
   },
   mounted() {
     this.init();
+    window.addEventListener("keydown", this.handleGlobalKeyDown);
   },
   beforeUnmount() {
+    window.removeEventListener("keydown", this.handleGlobalKeyDown);
     this.requestVersion++;
     if (this.loading && this.$experiments.experiments.PROGRESSIVE_UI)
       this.$app.componentLoading = false;

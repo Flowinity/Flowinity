@@ -1,6 +1,7 @@
 <template>
   <div v-click-outside="closeMenu" class="relative">
     <v-text-field
+      id="gallery-search-input"
       :model-value="modelValue"
       :label="$t('generic.search')"
       append-inner-icon="mdi-magnify"

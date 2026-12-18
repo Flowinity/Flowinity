@@ -117,7 +117,19 @@
         </super-bar-item>
       </div>
       <div class="border-b-2 mt-3 w-full flowinity-border" />
-      <div class="flex flex-col gap-y-2 my-3">
+      <div
+        ref="railContainer"
+        class="flex flex-col gap-y-2 my-3 relative w-full items-center"
+      >
+        <div
+          aria-hidden="true"
+          class="superbar-active-indicator"
+          :class="{
+            'superbar-active-indicator--animated':
+              !experimentsStore.experiments.DISABLE_ANIMATIONS
+          }"
+          :style="indicatorStyle"
+        />
         <super-bar-item-template
           v-for="item in visibleRails"
           :id="`superbar-${item.id}`"
@@ -301,7 +313,7 @@ import { useUserStore } from "@/store/user.store";
 import { useChatStore } from "@/store/chat.store";
 import { useRouter } from "vue-router";
 import { useExperimentsStore } from "@/store/experiments.store";
-import { computed, ref } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import SuperBarItem from "@/layouts/progressive/SuperBarItem.vue";
 import {
   RiFeedbackLine,
@@ -341,6 +353,36 @@ const visibleRails = computed(() =>
 );
 const router = useRouter();
 const logo = ref<InstanceType<typeof FlowinityLogoAnimated>>();
+const railContainer = ref<HTMLElement | null>(null);
+const indicatorTop = ref<number | null>(null);
+const INDICATOR_HEIGHT = 20;
+
+const updateIndicator = async () => {
+  await nextTick();
+  const container = railContainer.value;
+  if (!container) {
+    indicatorTop.value = null;
+    return;
+  }
+  const activeEl = container.querySelector(
+    `#superbar-${CSS.escape(String(uiStore.navigationMode))}`
+  ) as HTMLElement | null;
+  if (!activeEl) {
+    indicatorTop.value = null;
+    return;
+  }
+  indicatorTop.value =
+    activeEl.offsetTop + (activeEl.offsetHeight - INDICATOR_HEIGHT) / 2;
+};
+
+const indicatorStyle = computed(() => ({
+  opacity: indicatorTop.value === null ? 0 : 1,
+  transform: `translateY(${indicatorTop.value ?? 0}px)`
+}));
+
+onMounted(updateIndicator);
+watch(() => uiStore.navigationMode, updateIndicator);
+watch(visibleRails, updateIndicator);
 
 function goHome() {
   logo.value?.animateOnce();
@@ -376,3 +418,27 @@ const calculateJitsi = computed(() => {
   );
 });
 </script>
+
+<style scoped>
+.superbar-active-indicator {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 3px;
+  height: 20px;
+  border-radius: 0 4px 4px 0;
+  background-color: #ffffff;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.v-theme--light .superbar-active-indicator {
+  background-color: rgb(var(--v-theme-primary));
+}
+
+.superbar-active-indicator--animated {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 150ms ease;
+}
+</style>

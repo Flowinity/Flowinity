@@ -490,10 +490,18 @@ export default defineComponent({
   watch: {
     "$route.params.page"() {
       this.setAppBar();
+    },
+    page() {
+      this.setAppBar();
     }
   },
   mounted() {
     this.setAppBar();
+    if (this.$route.path.startsWith("/admin/")) {
+      this.$ui.navigationMode = RailMode.ADMIN;
+    } else {
+      this.$ui.navigationMode = RailMode.GALLERY;
+    }
   },
   methods: {
     append() {
@@ -578,40 +586,50 @@ export default defineComponent({
       this.selected = [];
     },
     setAppBar() {
-      const collection = this.$collections.persistent.find(
-        (c) =>
-          c.id === parseInt(this.$route.params.id) ||
-          c.shareLink === this.$route.params.id
-      );
-      const option = {
-        icon: markRaw(RiCollageLine),
-        name: collection?.name,
-        path: `${
-          this.$route.path.startsWith("/autoCollect/")
-            ? "/autoCollect"
-            : "/collections"
-        }/${collection?.id}`,
-        selectedIcon: markRaw(RiCollageFill)
-      };
-      let rail: NavigationOption[] = [];
-      if (this.$route.path.startsWith("/autoCollect/")) {
-        rail.push(
-          this.$ui.navigation.options[RailMode.GALLERY].find(
-            (i) => i.path === "/autoCollect"
-          )
+      const currentPage =
+        parseInt(this.$route.params.page as string) || this.page || 1;
+      const galleryOptions = this.$ui.navigation.options[RailMode.GALLERY] || [];
+      let option: NavigationOption | undefined;
+      const rail: NavigationOption[] = [];
+
+      if (this.$route.params.id) {
+        const collection = this.$collections.persistent.find(
+          (c) =>
+            c.id === parseInt(this.$route.params.id as string) ||
+            c.shareLink === this.$route.params.id
         );
+        option = {
+          icon: markRaw(RiCollageLine),
+          name: collection?.name || "Collection",
+          path: `${
+            this.$route.path.startsWith("/autoCollect/")
+              ? "/autoCollect"
+              : "/collections"
+          }/${collection?.id || this.$route.params.id}`,
+          selectedIcon: markRaw(RiCollageFill)
+        };
+        if (this.$route.path.startsWith("/autoCollect/")) {
+          const autoCollectOpt = galleryOptions.find(
+            (i) => i.path === "/autoCollect"
+          );
+          if (autoCollectOpt) rail.push(autoCollectOpt);
+        }
+      } else if (this.$route.path.startsWith("/starred")) {
+        option = galleryOptions.find((i) => i.path === "/starred");
+      } else if (!this.$route.path.startsWith("/admin/")) {
+        option = galleryOptions.find((i) => i.path === "/files");
       }
 
-      if (this.page !== 1 || this.$route.params.page) {
+      if (option && (currentPage !== 1 || this.$route.params.page)) {
         rail.push(option);
       }
 
       this.$ui.currentNavItem = {
         item:
-          this.page === 1 && !this.$route.params.page
+          currentPage === 1 && !this.$route.params.page && option
             ? option
             : {
-                name: `Page ${this.page}`,
+                name: `Page ${currentPage}`,
                 path: this.$route.path
               },
         rail

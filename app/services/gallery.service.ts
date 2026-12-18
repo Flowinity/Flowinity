@@ -127,6 +127,7 @@ export class GalleryService {
         }
       })
       await upload.destroy()
+      this.bumpGalleryCountVersion(userId).catch(() => {})
       try {
         if (upload.location === "local") {
           if (!upload.attachment) return
@@ -242,6 +243,7 @@ export class GalleryService {
     )
     const url =
       "https://" + (await utils.getUserDomain(userId)) + upload.attachment
+    this.bumpGalleryCountVersion(userId).catch(() => {})
     if (process.env.NODE_ENV !== "test")
       await queue.queue?.add(upload.id.toString(), upload)
     else utils.postUpload(upload)
@@ -486,19 +488,87 @@ export class GalleryService {
       },
       order: [sortParams]
     })
-    const count =
-      uploads.length < effectiveLimit && (offset === 0 || uploads.length > 0)
-        ? offset + uploads.length
-        : await Upload.count({
-            where: base,
-            include,
-            distinct: include.length > 0
-          })
+    let count: number
+    if (
+      uploads.length < effectiveLimit &&
+      (offset === 0 || uploads.length > 0)
+    ) {
+      count = offset + uploads.length
+    } else {
+      const cacheKey = await this.getGalleryCountCacheKey(id, input)
+      const cachedCount = await this.getCachedGalleryCount(cacheKey)
+      if (cachedCount !== null) {
+        count = cachedCount
+      } else {
+        count = await Upload.count({
+          where: base,
+          include,
+          distinct: include.length > 0
+        })
+        if (count > 100) {
+          this.setCachedGalleryCount(cacheKey, count).catch(() => {})
+        }
+      }
+    }
     const pager = paginate(count, input.page, effectiveLimit)
     return {
       items: uploads,
       pager
     }
+  }
+
+  private async bumpGalleryCountVersion(userId?: number) {
+    if (!userId || !redisClient?.isOpen) return
+    await redisClient.incr(`galleryCountVer:${userId}`)
+  }
+
+  private async getGalleryCountCacheKey(
+    userId: number | undefined,
+    input: GalleryInput
+  ): Promise<string | null> {
+    if (!userId || !redisClient?.isOpen) return null
+    try {
+      const version =
+        (await redisClient.get(`galleryCountVer:${userId}`)) || "0"
+      const signature = crypto
+        .createHash("sha256")
+        .update(
+          JSON.stringify({
+            type: input.type,
+            collectionId: input.collectionId,
+            filters: input.filters,
+            search: input.search?.trim() || "",
+            advanced: input.advanced
+          })
+        )
+        .digest("hex")
+        .slice(0, 16)
+      return `galleryCount:${userId}:${version}:${signature}`
+    } catch {
+      return null
+    }
+  }
+
+  private async getCachedGalleryCount(
+    cacheKey: string | null
+  ): Promise<number | null> {
+    if (!cacheKey || !redisClient?.isOpen) return null
+    try {
+      const val = await redisClient.get(cacheKey)
+      if (val === null) return null
+      const parsed = Number(val)
+      return Number.isFinite(parsed) ? parsed : null
+    } catch {
+      return null
+    }
+  }
+
+  private async setCachedGalleryCount(
+    cacheKey: string | null,
+    count: number
+  ): Promise<void> {
+    if (!cacheKey || !redisClient?.isOpen) return
+    await redisClient.set(cacheKey, String(count), { EX: 60 })
   }
 
   async getGallery(
@@ -525,6 +595,7 @@ export class GalleryService {
       deletable: true
     } as {
       [key: string]: any
+      [Op.and]?: any[]
     }
     if (filter !== "all" && filter !== "gif" && filter !== "nonCollectivized") {
       base.type = filter
@@ -534,21 +605,19 @@ export class GalleryService {
     }
     // if filter nonCollectivized it cannot belong in any collections
     if (filter === "nonCollectivized") {
-      if (excludedCollections?.length) {
-        base.id = {
-          [Op.notIn]: sequelize.literal(
-            `(SELECT attachmentId FROM collectionItems WHERE collectionId NOT IN (${excludedCollections.join(
-              ","
-            )}))`
-          )
-        }
-      } else {
-        base.id = {
-          [Op.notIn]: sequelize.literal(
-            "(SELECT attachmentId FROM collectionItems)"
-          )
-        }
-      }
+      const sanitizedExcluded = Array.isArray(excludedCollections)
+        ? excludedCollections
+            .map((c) => Number(c))
+            .filter((c) => Number.isInteger(c) && c > 0)
+        : []
+      const exclusionClause = sanitizedExcluded.length
+        ? ` AND ci.collectionId NOT IN (${sanitizedExcluded.join(",")})`
+        : ""
+      base[Op.and] = [
+        sequelize.literal(
+          `NOT EXISTS (SELECT 1 FROM \`CollectionItems\` ci WHERE ci.\`attachmentId\` = \`Upload\`.\`id\`${exclusionClause})`
+        )
+      ]
     }
     if (type === "user") {
       base.userId = id
@@ -792,6 +861,7 @@ export class GalleryService {
     })
     if (star) {
       await star.destroy()
+      this.bumpGalleryCountVersion(userId).catch(() => {})
       pubSub.publish(`UPDATE_UPLOADS:${userId}`, [
         {
           ...upload.toJSON(),
@@ -816,6 +886,7 @@ export class GalleryService {
         userId,
         attachmentId: upload.id
       })
+      this.bumpGalleryCountVersion(userId).catch(() => {})
       pubSub.publish(`UPDATE_UPLOADS:${userId}`, [
         {
           ...upload.toJSON(),

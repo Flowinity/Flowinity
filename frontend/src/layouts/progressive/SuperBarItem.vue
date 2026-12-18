@@ -60,7 +60,6 @@ function activate(event: KeyboardEvent) {
         '--shimmer-strength': '10%'
       }"
     ></div>
-    <div class="blue-line bg-blue" :class="{ active: props.selected }"></div>
     <slot name="badge"></slot>
     <v-chip
       class="absolute text-black z-20 bottom-0 right-0 text-center flex justify-center"

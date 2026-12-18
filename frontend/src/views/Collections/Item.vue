@@ -231,29 +231,42 @@ export default defineComponent({
       this.collection = collection;
       this.$app.title = this.collection?.name || "Collection";
 
+      const collectionOption = {
+        name: this.collection?.name || "Loading...",
+        icon: this.collection?.avatar
+          ? h(UserAvatar, {
+              user: {
+                avatar: this.collection?.avatar,
+                username: this.collection?.name
+              },
+              size: 32,
+              style: "margin: 0px 4px 0px 4px"
+            })
+          : markRaw(RiCollageLine),
+        path: `/collections/${this.collection?.id || this.$route.params.id}`,
+        selectedIcon: markRaw(RiCollageFill)
+      };
+      const currentPage = parseInt(this.$route.params.page as string) || 1;
+      const baseRail = this.$experiments.experiments.BREADCRUMB_SHOW_PARENT
+        ? [
+            this.$ui.navigation.railOptions.find(
+              (rail) => rail.id === RailMode.GALLERY
+            )
+          ]
+        : [];
+
       this.$ui.currentNavItem = {
-        item: {
-          name: this.collection?.name || "Loading...",
-          icon: this.collection?.avatar
-            ? h(UserAvatar, {
-                user: {
-                  avatar: this.collection?.avatar,
-                  username: this.collection?.name
-                },
-                size: 32,
-                style: "margin: 0px 4px 0px 4px"
-              })
-            : markRaw(RiCollageLine),
-          path: this.$route.path,
-          selectedIcon: markRaw(RiCollageFill)
-        },
-        rail: this.$experiments.experiments.BREADCRUMB_SHOW_PARENT
-          ? [
-              this.$ui.navigation.railOptions.find(
-                (rail) => rail.id === RailMode.GALLERY
-              )
-            ]
-          : []
+        item:
+          currentPage === 1 && !this.$route.params.page
+            ? collectionOption
+            : {
+                name: `Page ${currentPage}`,
+                path: this.$route.path
+              },
+        rail:
+          currentPage !== 1 || this.$route.params.page
+            ? [...baseRail, collectionOption]
+            : baseRail
       };
 
       console.log(this.collection);
