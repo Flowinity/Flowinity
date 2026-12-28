@@ -32,6 +32,8 @@ export class PartialUserBase {
   avatar?: string
   @Field()
   bot: boolean
+  @Field(() => FriendStatus)
+  friend?: FriendStatus
   @Field(() => Boolean, {
     defaultValue: false,
     deprecationReason:

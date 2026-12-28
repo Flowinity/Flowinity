@@ -292,6 +292,7 @@ type PartialUserBase {
     bot: Boolean!
     legacy: Boolean!
     badges: [Badge!]!
+    friend: FriendStatus!
 }
 
 type Badge {
