@@ -734,17 +734,7 @@ function createProfileResolver(
       @Root() user: User,
       @Ctx() ctx: Context
     ): Promise<FriendStatus> {
-      if (!ctx.user || !user) return FriendStatus.NONE
-      // A request can contain multiple aliased profiles.
-      const statuses = (ctx.meta.profileFriendships ??= new Map())
-      const key = `${ctx.user.id}:${user.id}`
-      if (!statuses.has(key)) {
-        statuses.set(
-          key,
-          this.userUtilsService.getFriendStatus(ctx.user.id, user.id, true)
-        )
-      }
-      return statuses.get(key)
+      return getProfileFriendStatus(user, ctx, this.userUtilsService)
     }
 
     async findByToken(token: string | null) {
@@ -831,6 +821,23 @@ function createProfileResolver(
   return UserResolver
 }
 
+async function getProfileFriendStatus(
+  user: User,
+  ctx: Context,
+  userUtilsService: UserUtilsService
+): Promise<FriendStatus> {
+  if (!ctx.user || !user) return FriendStatus.NONE
+  const statuses = (ctx.meta.profileFriendships ??= new Map())
+  const key = `${ctx.user.id}:${user.id}`
+  if (!statuses.has(key)) {
+    statuses.set(
+      key,
+      userUtilsService.getFriendStatus(ctx.user.id, user.id, true)
+    )
+  }
+  return statuses.get(key)
+}
+
 @Resolver(PartialUserFriend)
 @Service()
 export class PartialUserFriendResolver {
@@ -863,9 +870,16 @@ export class PartialUserFriendResolver {
 @Resolver(PartialUserBase)
 @Service()
 export class PartialUserBaseResolver {
+  constructor(private userUtilsService: UserUtilsService) {}
+
   @FieldResolver(() => [Badge])
   badges(@Root() user: User, @Ctx() ctx: Context) {
     return user.$get("badges", { [EXPECTED_OPTIONS_KEY]: ctx.dataloader })
+  }
+
+  @FieldResolver(() => FriendStatus)
+  friend(@Root() user: User, @Ctx() ctx: Context) {
+    return getProfileFriendStatus(user, ctx, this.userUtilsService)
   }
 
   @FieldResolver(() => Boolean)
